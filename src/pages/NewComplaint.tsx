@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Navbar } from "@/components/Navbar";
@@ -12,15 +12,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { COMPLAINT_CATEGORIES } from "@/lib/constants";
 import { containsOffensiveLanguage } from "@/lib/profanityFilter";
-import { Loader2 } from "lucide-react";
+import { Loader2, Paperclip, X, FileIcon } from "lucide-react";
+
+const MAX_FILES = 5;
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 export default function NewComplaint() {
   const { user, profile, loading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   if (loading) return <div className="flex min-h-screen items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
@@ -36,6 +42,32 @@ export default function NewComplaint() {
     );
   }
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files || []);
+    const valid: File[] = [];
+    for (const file of selected) {
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        toast({ title: "Invalid file type", description: `${file.name} is not supported. Use JPG, PNG, WebP, or PDF.`, variant: "destructive" });
+        continue;
+      }
+      if (file.size > MAX_FILE_SIZE) {
+        toast({ title: "File too large", description: `${file.name} exceeds 5MB limit.`, variant: "destructive" });
+        continue;
+      }
+      valid.push(file);
+    }
+    setFiles(prev => {
+      const combined = [...prev, ...valid].slice(0, MAX_FILES);
+      if (prev.length + valid.length > MAX_FILES) {
+        toast({ title: "Too many files", description: `Maximum ${MAX_FILES} files allowed.`, variant: "destructive" });
+      }
+      return combined;
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const removeFile = (index: number) => setFiles(prev => prev.filter((_, i) => i !== index));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim() || !category) {
@@ -47,7 +79,6 @@ export default function NewComplaint() {
 
     setSubmitting(true);
 
-    // Insert the complaint first
     const { data: complaint, error } = await supabase.from("complaints").insert({
       user_id: user.id,
       title: title.trim(),
@@ -63,23 +94,41 @@ export default function NewComplaint() {
       return;
     }
 
+    const complaintId = (complaint as any).id;
+
+    // Upload files
+    if (files.length > 0) {
+      for (const file of files) {
+        const filePath = `${complaintId}/${Date.now()}-${file.name}`;
+        const { error: uploadError } = await supabase.storage.from("complaint-files").upload(filePath, file);
+        if (!uploadError) {
+          await supabase.from("complaint_files").insert({
+            complaint_id: complaintId,
+            file_name: file.name,
+            file_path: filePath,
+            file_type: file.type,
+            file_size: file.size,
+          } as any);
+        }
+      }
+    }
+
     toast({ title: "Complaint submitted!", description: "AI is analyzing your complaint..." });
 
-    // Trigger AI analysis in the background
+    // Trigger AI analysis in background
     try {
       const aiRes = await supabase.functions.invoke("analyze-complaint", {
         body: { title: title.trim(), description: description.trim(), category },
       });
-
       if (aiRes.data && !aiRes.error) {
         await supabase.from("complaints").update({
           ai_summary: aiRes.data.ai_summary,
           assigned_department: aiRes.data.assigned_department,
+          ai_classification_confidence: aiRes.data.confidence ?? null,
           ai_processed_at: new Date().toISOString(),
-        } as any).eq("id", (complaint as any).id);
+        } as any).eq("id", complaintId);
       }
     } catch {
-      // AI analysis is best-effort; complaint is already saved
       console.error("AI analysis failed, complaint saved without AI metadata");
     }
 
@@ -113,6 +162,33 @@ export default function NewComplaint() {
                 <Label>Description</Label>
                 <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="Describe the issue in detail..." className="input-glow min-h-[120px]" maxLength={1000} />
               </div>
+
+              {/* File Attachments */}
+              <div className="space-y-2">
+                <Label>Attachments (optional)</Label>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={files.length >= MAX_FILES}>
+                    <Paperclip className="h-4 w-4 mr-1" />Attach Files
+                  </Button>
+                  <span className="text-xs text-muted-foreground">{files.length}/{MAX_FILES} files • JPG, PNG, WebP, PDF up to 5MB</span>
+                </div>
+                <input ref={fileInputRef} type="file" accept={ALLOWED_TYPES.join(",")} multiple className="hidden" onChange={handleFileChange} />
+                {files.length > 0 && (
+                  <div className="space-y-2 mt-2">
+                    {files.map((f, i) => (
+                      <div key={i} className="flex items-center gap-2 rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-sm">
+                        <FileIcon className="h-4 w-4 text-muted-foreground shrink-0" />
+                        <span className="truncate flex-1">{f.name}</span>
+                        <span className="text-xs text-muted-foreground shrink-0">{(f.size / 1024).toFixed(0)}KB</span>
+                        <button type="button" onClick={() => removeFile(i)} className="text-muted-foreground hover:text-destructive">
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="text-sm text-muted-foreground">Hostel: {profile.student_hostel}</div>
               <Button type="submit" variant="gradient" className="w-full" disabled={submitting}>
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Submit Complaint

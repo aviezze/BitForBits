@@ -9,8 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, CheckCircle, Clock, Circle, Brain } from "lucide-react";
+import { Loader2, CheckCircle, Clock, Circle } from "lucide-react";
 import { motion } from "framer-motion";
+import { AIReviewCard } from "@/components/AIReviewCard";
 
 interface Complaint {
   id: string;
@@ -23,6 +24,7 @@ interface Complaint {
   user_id: string;
   ai_summary: string | null;
   assigned_department: string | null;
+  ai_classification_confidence: number | null;
 }
 
 export default function AuthorityDashboard() {
@@ -76,24 +78,20 @@ export default function AuthorityDashboard() {
               {complaints.map((c, i) => (
                 <motion.div key={c.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
                   className="rounded-lg border border-border/50 bg-muted/30 p-4">
-                  <div className="flex items-center justify-between mb-2">
+                  {/* AI Review shown ABOVE complaint text for faster understanding */}
+                  <AIReviewCard
+                    aiSummary={c.ai_summary}
+                    assignedDepartment={c.assigned_department}
+                    confidence={c.ai_classification_confidence}
+                    variant="authority"
+                  />
+
+                  <div className="flex items-center justify-between mb-2 mt-3">
                     <div className="flex items-center gap-2">{statusIcon(c.status)}<h3 className="font-medium">{c.title}</h3></div>
                     <Badge variant="outline" className="capitalize">{c.status}</Badge>
                   </div>
                   <p className="text-sm text-muted-foreground mb-2">{c.description}</p>
                   <p className="text-xs text-muted-foreground mb-3">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
-
-                  {/* AI Analysis Section */}
-                  {c.ai_summary && (
-                    <div className="rounded-md border border-primary/20 bg-primary/5 p-3 mb-3">
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <Brain className="h-4 w-4 text-primary" />
-                        <span className="text-xs font-medium text-primary">AI Analysis</span>
-                        {c.assigned_department && <Badge variant="secondary" className="text-xs">{c.assigned_department}</Badge>}
-                      </div>
-                      <p className="text-sm text-muted-foreground">{c.ai_summary}</p>
-                    </div>
-                  )}
 
                   {updatingId === c.id ? (
                     <div className="space-y-3 border-t border-border/50 pt-3">

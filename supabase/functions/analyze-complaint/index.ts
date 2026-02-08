@@ -10,6 +10,8 @@ const DEPARTMENTS = [
   "Internet/WiFi", "Furniture", "Safety", "Administration", "Other"
 ];
 
+const CONFIDENCE_LEVELS = { low: 30, medium: 60, high: 90 };
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -23,6 +25,7 @@ serve(async (req) => {
 Given a student complaint, you must:
 1. Classify which department should handle it from this list: ${DEPARTMENTS.join(", ")}
 2. Write a short professional summary (2-4 lines, neutral tone, no slang)
+3. Rate your classification confidence as a percentage (0-100)
 
 Complaint:
 Title: ${title}
@@ -58,9 +61,13 @@ Description: ${description}`;
                   ai_summary: {
                     type: "string",
                     description: "A short 2-4 line professional summary of the complaint"
+                  },
+                  confidence: {
+                    type: "number",
+                    description: "Classification confidence percentage 0-100"
                   }
                 },
-                required: ["assigned_department", "ai_summary"],
+                required: ["assigned_department", "ai_summary", "confidence"],
                 additionalProperties: false
               }
             }
