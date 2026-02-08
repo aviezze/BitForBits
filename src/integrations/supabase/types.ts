@@ -93,8 +93,11 @@ export type Database = {
       complaints: {
         Row: {
           ai_classification_confidence: number | null
+          ai_processed_at: string | null
           ai_reasoning: string | null
+          ai_summary: string | null
           assigned_authority_role: string | null
+          assigned_department: string | null
           assigned_hostel: string | null
           category: string
           created_at: string
@@ -108,8 +111,11 @@ export type Database = {
         }
         Insert: {
           ai_classification_confidence?: number | null
+          ai_processed_at?: string | null
           ai_reasoning?: string | null
+          ai_summary?: string | null
           assigned_authority_role?: string | null
+          assigned_department?: string | null
           assigned_hostel?: string | null
           category: string
           created_at?: string
@@ -123,8 +129,11 @@ export type Database = {
         }
         Update: {
           ai_classification_confidence?: number | null
+          ai_processed_at?: string | null
           ai_reasoning?: string | null
+          ai_summary?: string | null
           assigned_authority_role?: string | null
+          assigned_department?: string | null
           assigned_hostel?: string | null
           category?: string
           created_at?: string
