@@ -6,8 +6,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle, Brain } from "lucide-react";
+import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle } from "lucide-react";
 import { motion } from "framer-motion";
+import { AIReviewCard } from "@/components/AIReviewCard";
 
 interface Complaint {
   id: string;
@@ -18,6 +19,7 @@ interface Complaint {
   student_hostel: string;
   ai_summary: string | null;
   assigned_department: string | null;
+  ai_classification_confidence: number | null;
 }
 
 export default function Dashboard() {
@@ -121,17 +123,15 @@ export default function Dashboard() {
                       </div>
                       <Badge variant={statusVariant(c.status)} className="capitalize">{c.status}</Badge>
                     </div>
-                    {/* AI Analysis for student */}
-                    {c.ai_summary && (
-                      <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Brain className="h-3.5 w-3.5 text-primary" />
-                          <span className="text-xs font-medium text-primary">AI Analysis</span>
-                          {c.assigned_department && <Badge variant="secondary" className="text-xs">{c.assigned_department}</Badge>}
-                        </div>
-                        <p className="text-sm text-muted-foreground">{c.ai_summary}</p>
-                      </div>
-                    )}
+                    <div className="mt-3">
+                      <AIReviewCard
+                        aiSummary={c.ai_summary}
+                        assignedDepartment={c.assigned_department}
+                        studentHostel={c.student_hostel}
+                        confidence={c.ai_classification_confidence}
+                        variant="student"
+                      />
+                    </div>
                   </div>
                 ))}
               </div>

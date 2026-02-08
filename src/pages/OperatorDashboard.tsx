@@ -9,9 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, CheckCircle, Clock, Circle, FileText, Plus, Brain } from "lucide-react";
+import { Loader2, CheckCircle, Clock, Circle, FileText, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
+import { AIReviewCard } from "@/components/AIReviewCard";
 
 interface Complaint {
   id: string;
@@ -24,6 +25,7 @@ interface Complaint {
   assigned_department: string | null;
   ai_summary: string | null;
   ai_processed_at: string | null;
+  ai_classification_confidence: number | null;
   created_at: string;
   user_id: string;
 }
@@ -128,7 +130,6 @@ export default function OperatorDashboard() {
           ))}
         </div>
 
-        {/* Tab switcher */}
         <div className="flex gap-2 mb-6">
           <Button variant={activeTab === "complaints" ? "gradient" : "outline"} onClick={() => setActiveTab("complaints")}>Complaints</Button>
           <Button variant={activeTab === "events" ? "gradient" : "outline"} onClick={() => setActiveTab("events")}>Events</Button>
@@ -165,20 +166,18 @@ export default function OperatorDashboard() {
                     <p className="text-sm text-muted-foreground mb-2">{c.description}</p>
                     <p className="text-xs text-muted-foreground mb-3">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
 
-                    {/* AI Analysis Section */}
-                    {c.ai_summary && (
-                      <div className="rounded-md border border-primary/20 bg-primary/5 p-3 mb-3">
-                        <div className="flex items-center gap-2 mb-1.5">
-                          <Brain className="h-4 w-4 text-primary" />
-                          <span className="text-xs font-medium text-primary">AI Analysis</span>
-                          {c.assigned_department && <Badge variant="secondary" className="text-xs">{c.assigned_department}</Badge>}
-                        </div>
-                        <p className="text-sm text-muted-foreground">{c.ai_summary}</p>
-                      </div>
-                    )}
+                    {/* Full AI metadata for operator */}
+                    <AIReviewCard
+                      aiSummary={c.ai_summary}
+                      assignedDepartment={c.assigned_department}
+                      studentHostel={c.student_hostel}
+                      confidence={c.ai_classification_confidence}
+                      aiProcessedAt={c.ai_processed_at}
+                      variant="operator"
+                    />
 
                     {updatingId === c.id ? (
-                      <div className="space-y-3 border-t border-border/50 pt-3">
+                      <div className="space-y-3 border-t border-border/50 pt-3 mt-3">
                         <Select value={newStatus} onValueChange={setNewStatus}>
                           <SelectTrigger className="input-glow"><SelectValue placeholder="New status" /></SelectTrigger>
                           <SelectContent>
@@ -194,7 +193,7 @@ export default function OperatorDashboard() {
                         </div>
                       </div>
                     ) : (
-                      <Button variant="outline" size="sm" onClick={() => setUpdatingId(c.id)}>Update</Button>
+                      <Button variant="outline" size="sm" className="mt-3" onClick={() => setUpdatingId(c.id)}>Update</Button>
                     )}
                   </motion.div>
                 ))}
