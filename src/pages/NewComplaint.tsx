@@ -46,21 +46,44 @@ export default function NewComplaint() {
     }
 
     setSubmitting(true);
-    const { error } = await supabase.from("complaints").insert({
+
+    // Insert the complaint first
+    const { data: complaint, error } = await supabase.from("complaints").insert({
       user_id: user.id,
       title: title.trim(),
       description: description.trim(),
       category,
       student_hostel: profile.student_hostel!,
       assigned_hostel: profile.student_hostel!,
-    } as any);
+    } as any).select().single();
 
-    if (error) {
+    if (error || !complaint) {
       toast({ title: "Error", description: "Failed to submit complaint.", variant: "destructive" });
-    } else {
-      toast({ title: "Complaint submitted!", description: "Your complaint has been filed successfully." });
-      navigate("/dashboard");
+      setSubmitting(false);
+      return;
     }
+
+    toast({ title: "Complaint submitted!", description: "AI is analyzing your complaint..." });
+
+    // Trigger AI analysis in the background
+    try {
+      const aiRes = await supabase.functions.invoke("analyze-complaint", {
+        body: { title: title.trim(), description: description.trim(), category },
+      });
+
+      if (aiRes.data && !aiRes.error) {
+        await supabase.from("complaints").update({
+          ai_summary: aiRes.data.ai_summary,
+          assigned_department: aiRes.data.assigned_department,
+          ai_processed_at: new Date().toISOString(),
+        } as any).eq("id", (complaint as any).id);
+      }
+    } catch {
+      // AI analysis is best-effort; complaint is already saved
+      console.error("AI analysis failed, complaint saved without AI metadata");
+    }
+
+    navigate("/dashboard");
     setSubmitting(false);
   };
 

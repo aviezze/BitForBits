@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle } from "lucide-react";
+import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle, Brain } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface Complaint {
@@ -16,6 +16,8 @@ interface Complaint {
   status: string;
   created_at: string;
   student_hostel: string;
+  ai_summary: string | null;
+  assigned_department: string | null;
 }
 
 export default function Dashboard() {
@@ -108,15 +110,28 @@ export default function Dashboard() {
             ) : (
               <div className="space-y-3">
                 {complaints.map(c => (
-                  <div key={c.id} className="flex items-center justify-between rounded-lg border border-border/50 bg-muted/30 p-4">
-                    <div className="flex items-center gap-3">
-                      {statusIcon(c.status)}
-                      <div>
-                        <p className="font-medium">{c.title}</p>
-                        <p className="text-xs text-muted-foreground">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
+                  <div key={c.id} className="rounded-lg border border-border/50 bg-muted/30 p-4">
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-3">
+                        {statusIcon(c.status)}
+                        <div>
+                          <p className="font-medium">{c.title}</p>
+                          <p className="text-xs text-muted-foreground">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
+                        </div>
                       </div>
+                      <Badge variant={statusVariant(c.status)} className="capitalize">{c.status}</Badge>
                     </div>
-                    <Badge variant={statusVariant(c.status)} className="capitalize">{c.status}</Badge>
+                    {/* AI Analysis for student */}
+                    {c.ai_summary && (
+                      <div className="mt-3 rounded-md border border-primary/20 bg-primary/5 p-3">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Brain className="h-3.5 w-3.5 text-primary" />
+                          <span className="text-xs font-medium text-primary">AI Analysis</span>
+                          {c.assigned_department && <Badge variant="secondary" className="text-xs">{c.assigned_department}</Badge>}
+                        </div>
+                        <p className="text-sm text-muted-foreground">{c.ai_summary}</p>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

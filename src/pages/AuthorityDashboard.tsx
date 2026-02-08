@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, CheckCircle, Clock, Circle } from "lucide-react";
+import { Loader2, CheckCircle, Clock, Circle, Brain } from "lucide-react";
 import { motion } from "framer-motion";
 
 interface Complaint {
@@ -21,6 +21,8 @@ interface Complaint {
   student_hostel: string;
   created_at: string;
   user_id: string;
+  ai_summary: string | null;
+  assigned_department: string | null;
 }
 
 export default function AuthorityDashboard() {
@@ -80,6 +82,19 @@ export default function AuthorityDashboard() {
                   </div>
                   <p className="text-sm text-muted-foreground mb-2">{c.description}</p>
                   <p className="text-xs text-muted-foreground mb-3">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
+
+                  {/* AI Analysis Section */}
+                  {c.ai_summary && (
+                    <div className="rounded-md border border-primary/20 bg-primary/5 p-3 mb-3">
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <Brain className="h-4 w-4 text-primary" />
+                        <span className="text-xs font-medium text-primary">AI Analysis</span>
+                        {c.assigned_department && <Badge variant="secondary" className="text-xs">{c.assigned_department}</Badge>}
+                      </div>
+                      <p className="text-sm text-muted-foreground">{c.ai_summary}</p>
+                    </div>
+                  )}
+
                   {updatingId === c.id ? (
                     <div className="space-y-3 border-t border-border/50 pt-3">
                       <Select value={newStatus} onValueChange={setNewStatus}>

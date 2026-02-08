@@ -1,6 +1,6 @@
 export const HOSTELS = [
   'Vishwakarma', 'Meera', 'Gandhi', 'Krishna', 'Ram', 'Shankar',
-  'Vyas', 'Budh', 'Malviya', 'Bhagirath', 'ANC'
+  'Vyas', 'Budh', 'Malviya', 'Bhagirath', 'Ashok', 'Rana Pratap', 'SR', 'CVR'
 ];
 
 export const AUTHORITY_ROLES = [

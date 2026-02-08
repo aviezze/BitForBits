@@ -1,1 +1,4 @@
 project_id = "kwaqghjyqtcgjorrzbgz"
+
+[functions.analyze-complaint]
+verify_jwt = false
