@@ -79,8 +79,8 @@ export default function OperatorDashboard() {
     if (!comment.trim() || !newStatus) return;
     await supabase.from("complaint_updates").insert({
       complaint_id: complaintId, authority_id: user.id, comment: comment.trim(), old_status: oldStatus, new_status: newStatus,
-    } as any);
-    await supabase.from("complaints").update({ status: newStatus } as any).eq("id", complaintId);
+    });
+    await supabase.from("complaints").update({ status: newStatus }).eq("id", complaintId);
     setComplaints(prev => prev.map(c => c.id === complaintId ? { ...c, status: newStatus } : c));
     toast({ title: "Complaint updated" });
     setUpdatingId(null); setComment(""); setNewStatus("");
