@@ -2,7 +2,7 @@
 
 A platform for BITS Pilani students to raise hostel complaints and follow campus events. Complaints are classified by AI and sent to the right authority, and students can track them until they're resolved.
 
-**Live site:** https://bitforbits.lovable.app
+**Live site:** https://bitforbits.vercel.app
 
 Built as a team project at a hackathon.
 
