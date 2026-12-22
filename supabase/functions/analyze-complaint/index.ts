@@ -1,4 +1,4 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,15 +10,37 @@ const DEPARTMENTS = [
   "Internet/WiFi", "Furniture", "Safety", "Administration", "Other"
 ];
 
-const CONFIDENCE_LEVELS = { low: 30, medium: 60, high: 90 };
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
-serve(async (req) => {
+// Classifies one complaint with Gemini and saves the result on the complaint.
+// Only the student who filed the complaint can ask for it to be classified.
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    const { title, description, category } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
+    const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
+    if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
+
+    // Service-role client: students can't update complaints themselves, so the
+    // function checks who is calling and saves the AI result for them.
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const token = req.headers.get("Authorization")?.replace("Bearer ", "") ?? "";
+    const { data: { user } } = await admin.auth.getUser(token);
+    if (!user) return json({ error: "Not signed in" }, 401);
+
+    const { complaint_id } = await req.json();
+    const { data: complaint } = await admin
+      .from("complaints")
+      .select("id, user_id, title, description, category")
+      .eq("id", complaint_id)
+      .maybeSingle();
+    if (!complaint || complaint.user_id !== user.id) return json({ error: "Complaint not found" }, 404);
 
     const prompt = `You are a campus complaint analysis system for BITS Pilani university hostels.
 
@@ -28,84 +50,75 @@ Given a student complaint, you must:
 3. Rate your classification confidence as a percentage (0-100)
 
 Complaint:
-Title: ${title}
-Category: ${category}
-Description: ${description}`;
+Title: ${complaint.title}
+Category: ${complaint.category}
+Description: ${complaint.description}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    // Gemini's OpenAI-compatible endpoint, with structured output so the
+    // reply is always JSON in this shape.
+    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
+        Authorization: `Bearer ${GEMINI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+        model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.8-flash",
         messages: [
-          { role: "system", content: "You are an expert campus complaint classifier. Return structured output via tool calls only." },
+          { role: "system", content: "You are an expert campus complaint classifier. Reply with JSON only." },
           { role: "user", content: prompt },
         ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "classify_complaint",
-              description: "Classify and summarize a campus complaint",
-              parameters: {
-                type: "object",
-                properties: {
-                  assigned_department: {
-                    type: "string",
-                    enum: DEPARTMENTS,
-                    description: "The department that should handle this complaint"
-                  },
-                  ai_summary: {
-                    type: "string",
-                    description: "A short 2-4 line professional summary of the complaint"
-                  },
-                  confidence: {
-                    type: "number",
-                    description: "Classification confidence percentage 0-100"
-                  }
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "classify_complaint",
+            schema: {
+              type: "object",
+              properties: {
+                assigned_department: {
+                  type: "string",
+                  enum: DEPARTMENTS,
+                  description: "The department that should handle this complaint"
                 },
-                required: ["assigned_department", "ai_summary", "confidence"],
-                additionalProperties: false
-              }
+                ai_summary: {
+                  type: "string",
+                  description: "A short 2-4 line professional summary of the complaint"
+                },
+                confidence: {
+                  type: "number",
+                  description: "Classification confidence percentage 0-100"
+                }
+              },
+              required: ["assigned_department", "ai_summary", "confidence"]
             }
           }
-        ],
-        tool_choice: { type: "function", function: { name: "classify_complaint" } },
+        },
       }),
     });
 
     if (!response.ok) {
       const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Rate limited, please try again later." }), {
-          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "AI credits exhausted." }), {
-          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      throw new Error(`AI gateway returned ${response.status}`);
+      console.error("Gemini API error:", response.status, t);
+      if (response.status === 429) return json({ error: "Rate limited, please try again later." }, 429);
+      throw new Error(`Gemini API returned ${response.status}`);
     }
 
     const data = await response.json();
-    const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
-    if (!toolCall) throw new Error("No tool call in AI response");
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) throw new Error("Empty AI response");
+    const result = JSON.parse(content);
 
-    const result = JSON.parse(toolCall.function.arguments);
+    const { error: saveError } = await admin.from("complaints").update({
+      ai_summary: result.ai_summary,
+      assigned_department: result.assigned_department,
+      ai_classification_confidence: Number.isFinite(result.confidence) ? Math.round(result.confidence) : null,
+      ai_processed_at: new Date().toISOString(),
+    }).eq("id", complaint.id);
+    if (saveError) throw new Error(`Could not save AI result: ${saveError.message}`);
 
-    return new Response(JSON.stringify(result), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json(result);
   } catch (e) {
     console.error("analyze-complaint error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
   }
 });
