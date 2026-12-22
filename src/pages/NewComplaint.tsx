@@ -86,7 +86,7 @@ export default function NewComplaint() {
       category,
       student_hostel: profile.student_hostel!,
       assigned_hostel: profile.student_hostel!,
-    } as any).select().single();
+    }).select().single();
 
     if (error || !complaint) {
       toast({ title: "Error", description: "Failed to submit complaint.", variant: "destructive" });
@@ -94,7 +94,7 @@ export default function NewComplaint() {
       return;
     }
 
-    const complaintId = (complaint as any).id;
+    const complaintId = complaint.id;
 
     // Upload files
     if (files.length > 0) {
@@ -108,29 +108,18 @@ export default function NewComplaint() {
             file_path: filePath,
             file_type: file.type,
             file_size: file.size,
-          } as any);
+          });
         }
       }
     }
 
     toast({ title: "Complaint submitted!", description: "AI is analyzing your complaint..." });
 
-    // Trigger AI analysis in background
-    try {
-      const aiRes = await supabase.functions.invoke("analyze-complaint", {
-        body: { title: title.trim(), description: description.trim(), category },
-      });
-      if (aiRes.data && !aiRes.error) {
-        await supabase.from("complaints").update({
-          ai_summary: aiRes.data.ai_summary,
-          assigned_department: aiRes.data.assigned_department,
-          ai_classification_confidence: aiRes.data.confidence ?? null,
-          ai_processed_at: new Date().toISOString(),
-        } as any).eq("id", complaintId);
-      }
-    } catch {
-      console.error("AI analysis failed, complaint saved without AI metadata");
-    }
+    // AI analysis: the function classifies the complaint and saves the result
+    const { error: aiError } = await supabase.functions.invoke("analyze-complaint", {
+      body: { complaint_id: complaintId },
+    });
+    if (aiError) console.error("AI analysis failed, complaint saved without AI metadata", aiError);
 
     navigate("/dashboard");
     setSubmitting(false);
