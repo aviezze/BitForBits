@@ -1,4 +1,6 @@
 project_id = "kwaqghjyqtcgjorrzbgz"
 
 [functions.analyze-complaint]
-verify_jwt = true
+# The function checks the caller's sign-in itself. Supabase's own check
+# only accepts tokens signed with the legacy JWT secret, so it stays off.
+verify_jwt = false
