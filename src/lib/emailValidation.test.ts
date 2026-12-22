@@ -25,3 +25,14 @@ describe("getEmailError", () => {
     expect(getEmailError("f20240001@pilani.bits-pilani.ac.in")).toBeNull();
   });
 });
+
+describe("plus tags", () => {
+  it("refuses + tags, which would let one inbox make many accounts", () => {
+    expect(isValidEmail("f20240001+2@pilani.bits-pilani.ac.in")).toBe(false);
+    expect(getEmailError("f20240001+2@pilani.bits-pilani.ac.in")).toMatch(/without a \+ tag/);
+  });
+
+  it("still accepts staff addresses with dots", () => {
+    expect(isValidEmail("john.doe@pilani.bits-pilani.ac.in")).toBe(true);
+  });
+});

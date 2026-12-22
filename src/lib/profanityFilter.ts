@@ -1,4 +1,6 @@
-const OFFENSIVE_PATTERNS = [
+// The database blocks the same words (contains_offensive_language in
+// supabase/migrations), and a test checks that the two lists match.
+export const OFFENSIVE_PATTERNS = [
   /\b(f[u*]ck|sh[i*]t|b[i*]tch|d[a*]mn|bastard|dick|piss|cock|pussy|whore|slut|fag|nigga|nigger|cunt|wanker|prick)\b/gi,
   /\b(bhenchod|madarchod|bhen?chod|ma?dar?chod|chutiya|ch[o0]d|gandu|bhosdike|laude?|loda|lauda|saale|harami|kamine?|kutte?|kamina|randi|gaandu|behen?ke?|behenc|mc|bc|chut|lund|bsdk|bhosdi|gand|gaand)\b/gi,
   /\b(idiot|stupid|retard|moron|loser)\b/gi,
