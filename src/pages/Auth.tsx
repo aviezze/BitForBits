@@ -15,6 +15,7 @@ import { Navigate } from "react-router-dom";
 export default function Auth() {
   const { user, loading: authLoading } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,6 +29,21 @@ export default function Auth() {
     e.preventDefault();
     const emailErr = getEmailError(email);
     if (emailErr) { toast({ title: "Invalid email", description: emailErr, variant: "destructive" }); return; }
+
+    if (forgot) {
+      setLoading(true);
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      setLoading(false);
+      if (error) {
+        toast({ title: "Could not send reset link", description: error.message, variant: "destructive" });
+      } else {
+        toast({ title: "Check your email", description: "If an account exists for this email, we've sent a link to reset your password." });
+      }
+      return;
+    }
+
     if (password.length < 6) { toast({ title: "Password too short", description: "Minimum 6 characters.", variant: "destructive" }); return; }
 
     setLoading(true);
@@ -39,15 +55,17 @@ export default function Auth() {
         navigate("/dashboard");
       }
     } else {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: { emailRedirectTo: `${window.location.origin}/` }
       });
       if (error) {
         toast({ title: "Signup failed", description: error.message, variant: "destructive" });
+      } else if (data.session) {
+        toast({ title: "Account created!" });
       } else {
-        toast({ title: "Account created!", description: "Check your email for confirmation, or sign in if auto-confirm is enabled." });
+        toast({ title: "Check your email", description: "We've sent a link to confirm your account. Already signed up? Sign in, or use \"Forgot password?\" if you don't remember it." });
       }
     }
     setLoading(false);
@@ -62,8 +80,8 @@ export default function Auth() {
             <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent">
               <Zap className="h-6 w-6 text-primary-foreground" />
             </div>
-            <CardTitle className="font-display text-2xl">{isLogin ? "Welcome Back" : "Create Account"}</CardTitle>
-            <CardDescription>{isLogin ? "Sign in to your BitForBits account" : "Join BitForBits with your BITS email"}</CardDescription>
+            <CardTitle className="font-display text-2xl">{forgot ? "Reset Password" : isLogin ? "Welcome Back" : "Create Account"}</CardTitle>
+            <CardDescription>{forgot ? "We'll email you a link to set a new password" : isLogin ? "Sign in to your BitForBits account" : "Join BitForBits with your BITS email"}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -71,20 +89,37 @@ export default function Auth() {
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" placeholder="f20XXXXXX@pilani.bits-pilani.ac.in" value={email} onChange={e => setEmail(e.target.value)} className="input-glow" />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input id="password" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="input-glow" />
-              </div>
+              {!forgot && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Password</Label>
+                    {isLogin && (
+                      <button type="button" className="text-sm text-primary hover:underline" onClick={() => setForgot(true)}>
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <Input id="password" type="password" placeholder="••••••••" value={password} onChange={e => setPassword(e.target.value)} className="input-glow" />
+                </div>
+              )}
               <Button type="submit" variant="gradient" className="w-full" disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {isLogin ? "Sign In" : "Sign Up"}
+                {forgot ? "Send Reset Link" : isLogin ? "Sign In" : "Sign Up"}
               </Button>
             </form>
             <p className="mt-4 text-center text-sm text-muted-foreground">
-              {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
-              <button className="text-primary hover:underline font-medium" onClick={() => setIsLogin(!isLogin)}>
-                {isLogin ? "Sign Up" : "Sign In"}
-              </button>
+              {forgot ? (
+                <button className="text-primary hover:underline font-medium" onClick={() => setForgot(false)}>
+                  Back to Sign In
+                </button>
+              ) : (
+                <>
+                  {isLogin ? "Don't have an account?" : "Already have an account?"}{" "}
+                  <button className="text-primary hover:underline font-medium" onClick={() => setIsLogin(!isLogin)}>
+                    {isLogin ? "Sign Up" : "Sign In"}
+                  </button>
+                </>
+              )}
             </p>
           </CardContent>
         </Card>
