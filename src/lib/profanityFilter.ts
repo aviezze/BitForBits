@@ -1,6 +1,6 @@
 const OFFENSIVE_PATTERNS = [
   /\b(f[u*]ck|sh[i*]t|b[i*]tch|d[a*]mn|bastard|dick|piss|cock|pussy|whore|slut|fag|nigga|nigger|cunt|wanker|prick)\b/gi,
-  /\b(bhenchod|madarchod|bhen?chod|ma?dar?chod|chutiya|ch[o0]d|gandu|bhosdike|laude?|loda|lauda|saale?|harami|kamine?|kutte?|kamina|randi|gaandu|behen?ke?|maa?ke?|behenc|mc|bc|chut|lund|bsdk|bhosdi|gand|gaand)\b/gi,
+  /\b(bhenchod|madarchod|bhen?chod|ma?dar?chod|chutiya|ch[o0]d|gandu|bhosdike|laude?|loda|lauda|saale|harami|kamine?|kutte?|kamina|randi|gaandu|behen?ke?|behenc|mc|bc|chut|lund|bsdk|bhosdi|gand|gaand)\b/gi,
   /\b(idiot|stupid|retard|moron|loser)\b/gi,
   /\b(fuk|fck|phuck|fuq|fvck|azz|b1tch|bytch|beetch)\b/gi,
   /\b(loude|bhadwe|bhadwa|bhadwey)\b/gi,
