@@ -89,7 +89,8 @@ export default function NewComplaint() {
     }).select().single();
 
     if (error || !complaint) {
-      toast({ title: "Error", description: "Failed to submit complaint.", variant: "destructive" });
+      const description = error?.message.includes("complaints a day") ? error.message : "Failed to submit complaint.";
+      toast({ title: "Error", description, variant: "destructive" });
       setSubmitting(false);
       return;
     }
