@@ -10,12 +10,12 @@ Built as a team project at a hackathon.
 
 - Sign-up is limited to `@pilani.bits-pilani.ac.in` emails. The database checks this as well as the form, and new accounts have to confirm their email.
 - "Forgot password?" emails a link to set a new password.
-- Students pick their hostel and a category, describe the problem and can attach photos or PDFs. Authorities don't see who filed a complaint.
-- Gemini reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority and gives a confidence score.
-- The complaint form blocks offensive language.
-- Each complaint moves from Pending to In Progress to Resolved, and the authority can post updates along the way.
+- Students pick their hostel and a category, describe the problem and can attach photos or PDFs, which the warden opens from their dashboard. Authorities don't see who filed a complaint.
+- Gemini reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority and gives a confidence score. If the review fails, for example because Gemini is busy, the student can run it again from their dashboard.
+- Offensive language is blocked in the form and again by the database.
+- Each complaint moves from Pending to In Progress to Resolved. The authority adds a comment with each change, and the student sees every comment on their dashboard.
 - Students, authorities and operators each get their own dashboard.
-- Operators post campus events, and students can browse them in one place.
+- Operators choose the warden for each hostel, post campus events, and can delete complaints along with their attachments. Students see upcoming events in one place.
 
 ## Tech stack
 
@@ -30,7 +30,7 @@ Built as a team project at a hackathon.
 1. A student signs in with their BITS email and submits a complaint.
 2. The complaint is saved in Postgres and appears on the dashboard of that hostel's authority.
 3. The `analyze-complaint` edge function checks that the caller filed the complaint, asks Gemini for a structured classification, and saves it on the complaint.
-4. The authority updates its status, and the student sees each update on their dashboard.
+4. The authority updates its status with a comment, and the student sees each update on their dashboard.
 
 ## Project structure
 
@@ -39,22 +39,26 @@ src/
   pages/          Landing, Auth, ResetPassword, NewComplaint,
                   AuthorityDashboard, OperatorDashboard, Events,
                   AddEvent, Settings
-  components/     Navbar, AIReviewCard, shared UI components
-  lib/            constants, email validation, profanity filter (with tests)
+  components/     Navbar, AIReviewCard, attachments and updates,
+                  shared UI components
+  hooks/          sign-in state, complaint attachments and updates
+  lib/            constants, email validation, profanity filter
   integrations/   Supabase client and generated types
 supabase/
-  migrations/     tables: profiles, complaints, complaint_files,
-                  complaint_updates, events
-  functions/      analyze-complaint (AI classification)
+  migrations/     tables, access rules and database functions
+  functions/      analyze-complaint (AI classification) and its test
+  tests/          checks every access rule on a local Postgres
 ```
 
 ## Security
 
 - Row Level Security is on for every table. Students see only their own complaints, authorities see only their hostel's, and operators see everything.
-- Users can change their name, hostel and notification settings, but never their own role.
+- Users can change their name and hostel, but never their own role. Only the operator can make someone a warden.
+- Addresses with a `+` tag (`f2025xxxx+1@...`) can't sign up, because they reach the same inbox and would let one student make several accounts.
 - Only people who can see a complaint can open its attachments. The server accepts files up to 5 MB, and only JPG, PNG, WebP or PDF.
-- When filing a complaint, students fill in only the title, description, category and their own hostel. The status always starts as Pending, and only the AI function can write AI results. It classifies each complaint once.
-- Wardens and operators can change a complaint's status, but not what the student wrote.
+- When filing a complaint, students fill in only the title, description, category and their own hostel. The status always starts as Pending, and only the AI function can write AI results. It classifies each complaint once, even if two requests arrive at the same moment.
+- Wardens and operators can change a complaint's status, but not what the student wrote. The status and its comment are saved together, so a failed save never leaves half an update.
+- Deleting a complaint deletes its attachments from storage too.
 - Each student can file up to 10 complaints a day, with up to 5 attachments each.
 - Response headers stop other sites from embedding the app in a frame.
 
@@ -76,12 +80,14 @@ You need free accounts on [Supabase](https://supabase.com), [Google AI Studio](h
 4. Run it:
    ```
    npm install
-   npm run dev     # local site
-   npm test        # unit tests
+   npm run dev            # local site
+   npm test               # page and unit tests
+   npm run test:db        # access rules, on Postgres running in Node
+   npm run test:function  # the AI function, with Gemini and Supabase faked
    ```
 5. To host it, import the repo on Vercel and add the three `VITE_` variables from `.env`. `vercel.json` makes page links like `/reset-password` work.
 
-**Roles:** `aarceus048@gmail.com` signs up as the operator and `f20251225@pilani.bits-pilani.ac.in` as the Vishwakarma warden (see `handle_new_user` in the migrations). Everyone else is a student. To change someone's role, edit their row in the `profiles` table in the Supabase dashboard.
+**Roles:** `aarceus048@gmail.com` signs up as the operator and `f20251225@pilani.bits-pilani.ac.in` as the Vishwakarma warden (see `handle_new_user` in the migrations). Everyone else is a student. The operator makes other people wardens from the Wardens tab on their dashboard, once those people have signed up. To make someone else an operator, edit their row in the `profiles` table in the Supabase dashboard.
 
 ## Team
 
