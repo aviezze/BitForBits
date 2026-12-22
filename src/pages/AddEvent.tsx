@@ -34,7 +34,7 @@ export default function AddEvent() {
     const { error } = await supabase.from("events").insert({
       title: title.trim(), description: description.trim(), location: location.trim(),
       event_date: new Date(eventDate).toISOString(), created_by: user.id,
-    } as any);
+    });
     if (error) {
       toast({ title: "Error", description: "Failed to create event.", variant: "destructive" });
     } else {
