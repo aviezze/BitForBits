@@ -59,14 +59,14 @@ Description: ${complaint.description}`;
 
     // Gemini's OpenAI-compatible endpoint, with structured output so the
     // reply is always JSON in this shape.
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+    const askGemini = (model: string) => fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${GEMINI_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: Deno.env.get("GEMINI_MODEL") ?? "gemini-3.8-flash",
+        model,
         messages: [
           { role: "system", content: "You are an expert campus complaint classifier. Reply with JSON only." },
           { role: "user", content: prompt },
@@ -98,6 +98,16 @@ Description: ${complaint.description}`;
         },
       }),
     });
+
+    // When a model is overloaded (503), try the other one.
+    const models = [...new Set([Deno.env.get("GEMINI_MODEL") ?? "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"])];
+    let response!: Response;
+    for (const model of models) {
+      response = await askGemini(model);
+      if (response.status !== 503) break;
+      console.error(`Gemini model ${model} is busy:`, await response.text());
+    }
+    if (response.status === 503) return json({ error: "The AI is busy right now. Please try again later." }, 503);
 
     if (!response.ok) {
       const t = await response.text();
