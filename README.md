@@ -24,7 +24,6 @@ Built as a team project at a hackathon.
 | Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | Backend | Supabase (Postgres, Auth, Storage, Edge Functions) |
 | AI | Gemini, called from a Supabase Edge Function |
-| Built with | Lovable, an AI-assisted development platform, for fast prototyping during the hackathon |
 
 ## How it works
 
