@@ -227,7 +227,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_complaint_update: {
+        Args: { p_comment: string; p_complaint_id: string; p_new_status: string }
+        Returns: Database["public"]["Tables"]["complaint_updates"]["Row"]
+      }
+      contains_offensive_language: { Args: { t: string }; Returns: boolean }
       get_user_role: { Args: { uid: string }; Returns: string }
+      list_wardens: {
+        Args: Record<PropertyKey, never>
+        Returns: { authority_hostel: string; email: string; full_name: string | null }[]
+      }
+      remove_warden: { Args: { p_email: string }; Returns: undefined }
+      set_warden: { Args: { p_email: string; p_hostel: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

@@ -12,6 +12,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, CheckCircle, Clock, Circle } from "lucide-react";
 import { motion } from "framer-motion";
 import { AIReviewCard } from "@/components/AIReviewCard";
+import { Attachments, UpdateTimeline } from "@/components/ComplaintDetails";
+import { useComplaintDetails } from "@/hooks/useComplaintDetails";
 
 interface Complaint {
   id: string;
@@ -35,6 +37,8 @@ export default function AuthorityDashboard() {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [newStatus, setNewStatus] = useState("");
+  const [saving, setSaving] = useState(false);
+  const { attachments, updates, addUpdate } = useComplaintDetails(complaints.map(c => c.id));
 
   useEffect(() => {
     if (user && profile?.role === 'authority') {
@@ -47,16 +51,24 @@ export default function AuthorityDashboard() {
   if (!user || !profile) return <Navigate to="/auth" replace />;
   if (profile.role !== 'authority') return <Navigate to="/dashboard" replace />;
 
-  const handleUpdate = async (complaintId: string, oldStatus: string) => {
-    if (!comment.trim() || !newStatus) return;
-    const { error } = await supabase.from("complaint_updates").insert({
-      complaint_id: complaintId, authority_id: user.id, comment: comment.trim(), old_status: oldStatus, new_status: newStatus,
-    });
-    if (!error) {
-      await supabase.from("complaints").update({ status: newStatus }).eq("id", complaintId);
-      setComplaints(prev => prev.map(c => c.id === complaintId ? { ...c, status: newStatus } : c));
-      toast({ title: "Complaint updated" });
+  // Changes the status and saves the comment together (see add_complaint_update).
+  const handleUpdate = async (complaintId: string) => {
+    if (!comment.trim() || !newStatus) {
+      toast({ title: "Pick a status and add a comment", variant: "destructive" });
+      return;
     }
+    setSaving(true);
+    const { data, error } = await supabase.rpc("add_complaint_update", {
+      p_complaint_id: complaintId, p_new_status: newStatus, p_comment: comment.trim(),
+    });
+    setSaving(false);
+    if (error || !data) {
+      toast({ title: "Update not saved", description: error?.message ?? "Please try again.", variant: "destructive" });
+      return;
+    }
+    setComplaints(prev => prev.map(c => c.id === complaintId ? { ...c, status: newStatus } : c));
+    addUpdate(data);
+    toast({ title: "Complaint updated" });
     setUpdatingId(null); setComment(""); setNewStatus("");
   };
 
@@ -92,6 +104,10 @@ export default function AuthorityDashboard() {
                   </div>
                   <p className="text-sm text-muted-foreground mb-2">{c.description}</p>
                   <p className="text-xs text-muted-foreground mb-3">{c.category} • {c.student_hostel} • {new Date(c.created_at).toLocaleDateString()}</p>
+                  <div className="space-y-3 mb-3 empty:hidden">
+                    <Attachments files={attachments[c.id]} />
+                    <UpdateTimeline updates={updates[c.id]} />
+                  </div>
 
                   {updatingId === c.id ? (
                     <div className="space-y-3 border-t border-border/50 pt-3">
@@ -102,9 +118,11 @@ export default function AuthorityDashboard() {
                           <SelectItem value="resolved">Resolved</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a comment..." className="input-glow" />
+                      <Textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a comment..." className="input-glow" maxLength={1000} />
                       <div className="flex gap-2">
-                        <Button variant="gradient" size="sm" onClick={() => handleUpdate(c.id, c.status)}>Save</Button>
+                        <Button variant="gradient" size="sm" onClick={() => handleUpdate(c.id)} disabled={saving}>
+                          {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => setUpdatingId(null)}>Cancel</Button>
                       </div>
                     </div>

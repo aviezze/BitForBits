@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { COMPLAINT_CATEGORIES } from "@/lib/constants";
 import { containsOffensiveLanguage } from "@/lib/profanityFilter";
+import { functionErrorMessage } from "@/lib/functionError";
 import { Loader2, Paperclip, X, FileIcon } from "lucide-react";
 
 const MAX_FILES = 5;
@@ -89,39 +90,44 @@ export default function NewComplaint() {
     }).select().single();
 
     if (error || !complaint) {
-      const description = error?.message.includes("complaints a day") ? error.message : "Failed to submit complaint.";
+      // P0001 is an error the database raises on purpose (daily limit,
+      // offensive language), and its message is written for the student.
+      const description = error?.code === "P0001" ? error.message : "Failed to submit complaint.";
       toast({ title: "Error", description, variant: "destructive" });
       setSubmitting(false);
       return;
     }
 
     const complaintId = complaint.id;
+    const problems: string[] = [];
 
-    // Upload files
-    if (files.length > 0) {
-      for (const file of files) {
-        const filePath = `${complaintId}/${Date.now()}-${file.name}`;
-        const { error: uploadError } = await supabase.storage.from("complaint-files").upload(filePath, file);
-        if (!uploadError) {
-          await supabase.from("complaint_files").insert({
-            complaint_id: complaintId,
-            file_name: file.name,
-            file_path: filePath,
-            file_type: file.type,
-            file_size: file.size,
-          });
-        }
-      }
+    const failedFiles: string[] = [];
+    for (const file of files) {
+      const filePath = `${complaintId}/${Date.now()}-${file.name}`;
+      const { error: uploadError } = await supabase.storage.from("complaint-files").upload(filePath, file);
+      const { error: recordError } = uploadError ? { error: uploadError } : await supabase.from("complaint_files").insert({
+        complaint_id: complaintId,
+        file_name: file.name,
+        file_path: filePath,
+        file_type: file.type,
+        file_size: file.size,
+      });
+      if (recordError) failedFiles.push(file.name);
     }
+    if (failedFiles.length) problems.push(`These files didn't upload: ${failedFiles.join(", ")}.`);
 
-    toast({ title: "Complaint submitted!", description: "AI is analyzing your complaint..." });
-
-    // AI analysis: the function classifies the complaint and saves the result
+    // The function classifies the complaint and saves the result on it.
     const { error: aiError } = await supabase.functions.invoke("analyze-complaint", {
       body: { complaint_id: complaintId },
     });
-    if (aiError) console.error("AI analysis failed, complaint saved without AI metadata", aiError);
+    if (aiError) {
+      problems.push(`The AI review didn't run: ${await functionErrorMessage(aiError)} You can run it again from your dashboard.`);
+    }
 
+    // Only one toast shows at a time, so report everything in one.
+    toast(problems.length
+      ? { title: "Complaint submitted, with a problem", description: problems.join(" "), variant: "destructive" }
+      : { title: "Complaint submitted", description: "The AI has reviewed it and sent it to the right department." });
     navigate("/dashboard");
     setSubmitting(false);
   };

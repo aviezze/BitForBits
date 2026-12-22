@@ -7,10 +7,11 @@ interface DeleteConfirmDialogProps {
   title: string;
   description?: string;
   onConfirm: () => Promise<void>;
+  confirmLabel?: string;
   children?: React.ReactNode;
 }
 
-export function DeleteConfirmDialog({ title, description, onConfirm, children }: DeleteConfirmDialogProps) {
+export function DeleteConfirmDialog({ title, description, onConfirm, confirmLabel = "Confirm Delete", children }: DeleteConfirmDialogProps) {
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -46,7 +47,7 @@ export function DeleteConfirmDialog({ title, description, onConfirm, children }:
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={deleting}>Cancel</Button>
           <Button variant="destructive" onClick={handleConfirm} disabled={deleting}>
             {deleting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Confirm Delete
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

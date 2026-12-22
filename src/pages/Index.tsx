@@ -6,9 +6,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle } from "lucide-react";
+import { Loader2, AlertTriangle, FileText, Clock, CheckCircle, Circle, Brain } from "lucide-react";
 import { motion } from "framer-motion";
 import { AIReviewCard } from "@/components/AIReviewCard";
+import { Attachments, UpdateTimeline } from "@/components/ComplaintDetails";
+import { useComplaintDetails } from "@/hooks/useComplaintDetails";
+import { useToast } from "@/hooks/use-toast";
+import { functionErrorMessage } from "@/lib/functionError";
 
 interface Complaint {
   id: string;
@@ -26,6 +30,9 @@ export default function Dashboard() {
   const { user, profile, loading } = useAuth();
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const { toast } = useToast();
+  const { attachments, updates } = useComplaintDetails(complaints.map(c => c.id));
 
   useEffect(() => {
     if (user) {
@@ -44,6 +51,23 @@ export default function Dashboard() {
     pending: complaints.filter(c => c.status === 'pending').length,
     inProgress: complaints.filter(c => c.status === 'in-progress').length,
     resolved: complaints.filter(c => c.status === 'resolved').length,
+  };
+
+  // For complaints the AI couldn't review when they were filed.
+  const runAIReview = async (id: string) => {
+    setReviewingId(id);
+    const { data, error } = await supabase.functions.invoke("analyze-complaint", { body: { complaint_id: id } });
+    setReviewingId(null);
+    if (error) {
+      toast({ title: "AI review didn't run", description: await functionErrorMessage(error), variant: "destructive" });
+      return;
+    }
+    setComplaints(prev => prev.map(c => c.id === id ? {
+      ...c,
+      ai_summary: data.ai_summary,
+      assigned_department: data.assigned_department,
+      ai_classification_confidence: Math.round(data.confidence),
+    } : c));
   };
 
   const statusIcon = (s: string) => {
@@ -123,7 +147,7 @@ export default function Dashboard() {
                       </div>
                       <Badge variant={statusVariant(c.status)} className="capitalize">{c.status}</Badge>
                     </div>
-                    <div className="mt-3">
+                    <div className="mt-3 space-y-3">
                       <AIReviewCard
                         aiSummary={c.ai_summary}
                         assignedDepartment={c.assigned_department}
@@ -131,6 +155,17 @@ export default function Dashboard() {
                         confidence={c.ai_classification_confidence}
                         variant="student"
                       />
+                      {!c.ai_summary && (
+                        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                          <span>The AI hasn't reviewed this complaint yet.</span>
+                          <Button variant="outline" size="sm" onClick={() => runAIReview(c.id)} disabled={reviewingId === c.id}>
+                            {reviewingId === c.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
+                            Run AI review
+                          </Button>
+                        </div>
+                      )}
+                      <Attachments files={attachments[c.id]} />
+                      <UpdateTimeline updates={updates[c.id]} />
                     </div>
                   </div>
                 ))}

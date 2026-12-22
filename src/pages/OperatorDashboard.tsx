@@ -8,11 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, CheckCircle, Clock, Circle, FileText, Plus } from "lucide-react";
 import { motion } from "framer-motion";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { AIReviewCard } from "@/components/AIReviewCard";
+import { Attachments, UpdateTimeline } from "@/components/ComplaintDetails";
+import { useComplaintDetails } from "@/hooks/useComplaintDetails";
+import { HOSTELS } from "@/lib/constants";
 
 interface Complaint {
   id: string;
@@ -38,6 +42,12 @@ interface Event {
   event_date: string;
 }
 
+interface Warden {
+  email: string;
+  full_name: string | null;
+  authority_hostel: string;
+}
+
 export default function OperatorDashboard() {
   const { user, profile, loading } = useAuth();
   const { toast } = useToast();
@@ -48,16 +58,24 @@ export default function OperatorDashboard() {
   const [comment, setComment] = useState("");
   const [newStatus, setNewStatus] = useState("");
   const [filter, setFilter] = useState("all");
-  const [activeTab, setActiveTab] = useState<"complaints" | "events">("complaints");
+  const [activeTab, setActiveTab] = useState<"complaints" | "events" | "wardens">("complaints");
+  const [saving, setSaving] = useState(false);
+  const [wardens, setWardens] = useState<Warden[]>([]);
+  const [wardenEmail, setWardenEmail] = useState("");
+  const [wardenHostel, setWardenHostel] = useState("");
+  const [assigning, setAssigning] = useState(false);
+  const { attachments, updates, addUpdate } = useComplaintDetails(complaints.map(c => c.id));
 
   useEffect(() => {
     if (user && profile?.role === 'operator') {
       Promise.all([
         supabase.from("complaints").select("*").order("created_at", { ascending: false }),
         supabase.from("events").select("*").order("event_date", { ascending: false }),
-      ]).then(([complaintsRes, eventsRes]) => {
+        supabase.rpc("list_wardens"),
+      ]).then(([complaintsRes, eventsRes, wardensRes]) => {
         setComplaints((complaintsRes.data as Complaint[]) || []);
         setEvents((eventsRes.data as Event[]) || []);
+        setWardens(wardensRes.data || []);
         setLoadingData(false);
       });
     }
@@ -75,22 +93,69 @@ export default function OperatorDashboard() {
     resolved: complaints.filter(c => c.status === 'resolved').length,
   };
 
-  const handleUpdate = async (complaintId: string, oldStatus: string) => {
-    if (!comment.trim() || !newStatus) return;
-    await supabase.from("complaint_updates").insert({
-      complaint_id: complaintId, authority_id: user.id, comment: comment.trim(), old_status: oldStatus, new_status: newStatus,
+  // Changes the status and saves the comment together (see add_complaint_update).
+  const handleUpdate = async (complaintId: string) => {
+    if (!comment.trim() || !newStatus) {
+      toast({ title: "Pick a status and add a comment", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    const { data, error } = await supabase.rpc("add_complaint_update", {
+      p_complaint_id: complaintId, p_new_status: newStatus, p_comment: comment.trim(),
     });
-    await supabase.from("complaints").update({ status: newStatus }).eq("id", complaintId);
+    setSaving(false);
+    if (error || !data) {
+      toast({ title: "Update not saved", description: error?.message ?? "Please try again.", variant: "destructive" });
+      return;
+    }
     setComplaints(prev => prev.map(c => c.id === complaintId ? { ...c, status: newStatus } : c));
+    addUpdate(data);
     toast({ title: "Complaint updated" });
     setUpdatingId(null); setComment(""); setNewStatus("");
   };
 
+  // Attachments live in a folder named after the complaint. Remove the folder
+  // first, so deleting a complaint doesn't leave its files behind in storage.
   const handleDeleteComplaint = async (id: string) => {
+    const files = supabase.storage.from("complaint-files");
+    const { data: folder, error: listError } = await files.list(id);
+    const paths = (folder ?? []).map(f => `${id}/${f.name}`);
+    const { error: removeError } = paths.length ? await files.remove(paths) : { error: null };
+    if (listError || removeError) {
+      toast({ title: "Error", description: "Couldn't delete the complaint's attachments, so the complaint was kept.", variant: "destructive" });
+      return;
+    }
     const { error } = await supabase.from("complaints").delete().eq("id", id);
     if (error) { toast({ title: "Error", description: "Failed to delete complaint.", variant: "destructive" }); return; }
     setComplaints(prev => prev.filter(c => c.id !== id));
     toast({ title: "Complaint deleted successfully" });
+  };
+
+  const reloadWardens = async () => {
+    const { data } = await supabase.rpc("list_wardens");
+    setWardens(data || []);
+  };
+
+  const handleSetWarden = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!wardenEmail.trim() || !wardenHostel) {
+      toast({ title: "Enter an email and pick a hostel", variant: "destructive" });
+      return;
+    }
+    setAssigning(true);
+    const { error } = await supabase.rpc("set_warden", { p_email: wardenEmail.trim(), p_hostel: wardenHostel });
+    setAssigning(false);
+    if (error) { toast({ title: "Couldn't assign the warden", description: error.message, variant: "destructive" }); return; }
+    toast({ title: `${wardenEmail.trim()} is now the ${wardenHostel} warden` });
+    setWardenEmail(""); setWardenHostel("");
+    await reloadWardens();
+  };
+
+  const handleRemoveWarden = async (email: string) => {
+    const { error } = await supabase.rpc("remove_warden", { p_email: email });
+    if (error) { toast({ title: "Couldn't remove the warden", description: error.message, variant: "destructive" }); return; }
+    toast({ title: `${email} is no longer a warden` });
+    await reloadWardens();
   };
 
   const handleDeleteEvent = async (id: string) => {
@@ -133,6 +198,7 @@ export default function OperatorDashboard() {
         <div className="flex gap-2 mb-6">
           <Button variant={activeTab === "complaints" ? "gradient" : "outline"} onClick={() => setActiveTab("complaints")}>Complaints</Button>
           <Button variant={activeTab === "events" ? "gradient" : "outline"} onClick={() => setActiveTab("events")}>Events</Button>
+          <Button variant={activeTab === "wardens" ? "gradient" : "outline"} onClick={() => setActiveTab("wardens")}>Wardens</Button>
         </div>
 
         {activeTab === "complaints" && (
@@ -175,6 +241,10 @@ export default function OperatorDashboard() {
                       aiProcessedAt={c.ai_processed_at}
                       variant="operator"
                     />
+                    <div className="space-y-3 mt-3 empty:hidden">
+                      <Attachments files={attachments[c.id]} />
+                      <UpdateTimeline updates={updates[c.id]} />
+                    </div>
 
                     {updatingId === c.id ? (
                       <div className="space-y-3 border-t border-border/50 pt-3 mt-3">
@@ -186,9 +256,11 @@ export default function OperatorDashboard() {
                             <SelectItem value="resolved">Resolved</SelectItem>
                           </SelectContent>
                         </Select>
-                        <Textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a comment..." className="input-glow" />
+                        <Textarea value={comment} onChange={e => setComment(e.target.value)} placeholder="Add a comment..." className="input-glow" maxLength={1000} />
                         <div className="flex gap-2">
-                          <Button variant="gradient" size="sm" onClick={() => handleUpdate(c.id, c.status)}>Save</Button>
+                          <Button variant="gradient" size="sm" onClick={() => handleUpdate(c.id)} disabled={saving}>
+                            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save
+                          </Button>
                           <Button variant="ghost" size="sm" onClick={() => setUpdatingId(null)}>Cancel</Button>
                         </div>
                       </div>
@@ -219,6 +291,46 @@ export default function OperatorDashboard() {
                     <p className="text-sm text-muted-foreground mb-2">{e.description}</p>
                     <p className="text-xs text-muted-foreground">{e.location} • {new Date(e.event_date).toLocaleDateString()}</p>
                   </motion.div>
+                ))}
+              </div>}
+            </CardContent>
+          </Card>
+        )}
+
+        {activeTab === "wardens" && (
+          <Card className="glass-card">
+            <CardHeader><CardTitle className="font-display">Wardens</CardTitle></CardHeader>
+            <CardContent className="space-y-6">
+              <form onSubmit={handleSetWarden} className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  A warden sees and updates the complaints from their hostel. The person needs to have signed up first.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input value={wardenEmail} onChange={e => setWardenEmail(e.target.value)} placeholder="Their BITS email" type="email" className="input-glow sm:flex-1" />
+                  <Select value={wardenHostel} onValueChange={setWardenHostel}>
+                    <SelectTrigger className="input-glow sm:w-[180px]"><SelectValue placeholder="Hostel" /></SelectTrigger>
+                    <SelectContent>{HOSTELS.map(h => <SelectItem key={h} value={h}>{h}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Button type="submit" variant="gradient" disabled={assigning}>
+                    {assigning && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Make warden
+                  </Button>
+                </div>
+              </form>
+              {wardens.length === 0 ? <p className="text-center text-muted-foreground py-4">No wardens yet.</p> :
+              <div className="space-y-2">
+                {wardens.map(w => (
+                  <div key={w.email} className="flex items-center justify-between rounded-lg border border-border/50 bg-muted/30 px-4 py-3">
+                    <div>
+                      <p className="font-medium">{w.authority_hostel}</p>
+                      <p className="text-xs text-muted-foreground">{w.full_name ? `${w.full_name} • ` : ""}{w.email}</p>
+                    </div>
+                    <DeleteConfirmDialog
+                      title="Remove warden"
+                      description={`${w.email} will go back to a student account and stop seeing ${w.authority_hostel}'s complaints.`}
+                      onConfirm={() => handleRemoveWarden(w.email)}
+                      confirmLabel="Remove"
+                    />
+                  </div>
                 ))}
               </div>}
             </CardContent>
