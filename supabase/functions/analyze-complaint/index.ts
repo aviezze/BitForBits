@@ -40,10 +40,12 @@ Deno.serve(async (req) => {
     const { complaint_id } = await req.json();
     const { data: complaint } = await admin
       .from("complaints")
-      .select("id, user_id, title, description, category")
+      .select("id, user_id, title, description, category, ai_processed_at")
       .eq("id", complaint_id)
       .maybeSingle();
     if (!complaint || complaint.user_id !== user.id) return json({ error: "Complaint not found" }, 404);
+    // One AI run per complaint, so nobody can use up the Gemini quota.
+    if (complaint.ai_processed_at) return json({ error: "Complaint already classified" }, 409);
 
     const prompt = `You are a campus complaint analysis system for BITS Pilani university hostels.
 
