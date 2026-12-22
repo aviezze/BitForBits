@@ -1,6 +1,6 @@
 # BitForBits – Campus Connect
 
-A platform for BITS Pilani students to raise hostel complaints and follow campus events. Complaints are classified by AI and sent to the right authority, and students can track them until they're resolved.
+BITS Pilani students use BitForBits to raise hostel complaints and follow campus events. An AI model sorts each complaint by department and sends it to that hostel's authority, and the student can follow it until it's resolved.
 
 **Live site:** https://bitforbits.vercel.app
 
@@ -8,14 +8,14 @@ Built as a team project at a hackathon.
 
 ## Features
 
-- **Verified sign-in:** only `@pilani.bits-pilani.ac.in` emails can sign up, checked in the database as well as the form.
-- **Password reset:** "Forgot password?" emails a link to set a new password.
-- **Anonymous complaints:** students choose their hostel and category, describe the issue, and can attach photos or files. Authorities don't see who filed a complaint.
-- **AI classification:** an AI model reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority, and gives a confidence score.
-- **Content filter:** offensive language is blocked before a complaint is submitted.
-- **Status tracking:** each complaint moves from Pending to In Progress to Resolved, with updates from the authority.
-- **Role-based dashboards:** separate views for students, authorities and operators.
-- **Event hub:** operators post campus events and students browse them in one place.
+- Sign-up is limited to `@pilani.bits-pilani.ac.in` emails. The database checks this as well as the form, and new accounts have to confirm their email.
+- "Forgot password?" emails a link to set a new password.
+- Students pick their hostel and a category, describe the problem and can attach photos or PDFs. Authorities don't see who filed a complaint.
+- Gemini reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority and gives a confidence score.
+- Offensive language is blocked before a complaint is sent.
+- Each complaint moves from Pending to In Progress to Resolved, and the authority can post updates along the way.
+- Students, authorities and operators each get their own dashboard.
+- Operators post campus events, and students can browse them in one place.
 
 ## Tech stack
 
@@ -50,10 +50,11 @@ supabase/
 
 ## Security
 
-- Row Level Security on every table: students see only their own complaints, authorities only their hostel's, operators everything.
-- Users can change only their name, hostel and notification settings, never their own role.
-- Complaint attachments can be read only by people who can see the complaint.
-- The AI function only classifies a complaint for the student who filed it, and saves the result itself, so students can't write AI results.
+- Row Level Security is on for every table. Students see only their own complaints, authorities see only their hostel's, and operators see everything.
+- Users can change their name, hostel and notification settings, but never their own role.
+- Only people who can see a complaint can open its attachments. The server accepts files up to 5 MB, and only JPG, PNG, WebP or PDF.
+- The AI function classifies a complaint once, only for the student who filed it, and saves the result itself. Students can't write AI results.
+- Response headers stop other sites from embedding the app in a frame.
 
 ## Setting up your own copy
 
