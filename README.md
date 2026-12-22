@@ -12,7 +12,7 @@ Built as a team project at a hackathon.
 - "Forgot password?" emails a link to set a new password.
 - Students pick their hostel and a category, describe the problem and can attach photos or PDFs. Authorities don't see who filed a complaint.
 - Gemini reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority and gives a confidence score.
-- Offensive language is blocked before a complaint is sent.
+- The complaint form blocks offensive language.
 - Each complaint moves from Pending to In Progress to Resolved, and the authority can post updates along the way.
 - Students, authorities and operators each get their own dashboard.
 - Operators post campus events, and students can browse them in one place.
@@ -53,7 +53,9 @@ supabase/
 - Row Level Security is on for every table. Students see only their own complaints, authorities see only their hostel's, and operators see everything.
 - Users can change their name, hostel and notification settings, but never their own role.
 - Only people who can see a complaint can open its attachments. The server accepts files up to 5 MB, and only JPG, PNG, WebP or PDF.
-- The AI function classifies a complaint once, only for the student who filed it, and saves the result itself. Students can't write AI results.
+- When filing a complaint, students fill in only the title, description, category and their own hostel. The status always starts as Pending, and only the AI function can write AI results. It classifies each complaint once.
+- Wardens and operators can change a complaint's status, but not what the student wrote.
+- Each student can file up to 10 complaints a day, with up to 5 attachments each.
 - Response headers stop other sites from embedding the app in a frame.
 
 ## Setting up your own copy
