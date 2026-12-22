@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { Navbar } from "@/components/Navbar";
 import { supabase } from "@/integrations/supabase/client";
+import type { TablesUpdate } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ export default function Settings() {
 
   const handleSave = async () => {
     setSaving(true);
-    const updates: Record<string, any> = {
+    const updates: TablesUpdate<"profiles"> = {
       full_name: fullName.trim() || null,
       notifications_enabled: notificationsEnabled,
       event_reminders_enabled: eventRemindersEnabled,
