@@ -1,59 +1,74 @@
-# BitForBits
+# BitForBits – Campus Connect
 
-## AI-Powered Student-Admin Communication Platform
+A platform for BITS Pilani students to raise hostel complaints and follow campus events. Complaints are classified by AI and sent to the right authority, and students can track them until they're resolved.
 
-**URL**: https://bitforbits.lovable.app/
+**Live site:** https://bitforbits.lovable.app
 
-## What is this app about?
+Built as a team project at a hackathon.
 
-BitForBits is a secure AI-powered platform that connects BITS students with campus authorities while centralizing events and announcements in a single interface. The platform enables verified students to submit anonymous complaints, receive updates, and stay informed about campus activities, while administrators efficiently manage and respond to student concerns.
+## Features
 
-## What technologies are used for this project?
+- **Verified sign-in:** only `@pilani.bits-pilani.ac.in` emails can sign up.
+- **Anonymous complaints:** students choose their hostel and category, describe the issue, and can attach photos or files.
+- **AI classification:** an AI model reads each complaint, picks the department that should handle it (electrical, plumbing, Wi-Fi and so on), writes a short summary for the authority, and gives a confidence score.
+- **Content filter:** offensive language is blocked before a complaint is submitted.
+- **Status tracking:** each complaint moves from Pending to In Progress to Resolved, with updates from the authority.
+- **Role-based dashboards:** separate views for students, authorities and operators.
+- **Event hub:** operators post campus events and students browse them in one place.
 
-This application was built using Lovable.ai as an AI-assisted development platform to accelerate prototyping and focus on product design, system architecture, and user experience during the hackathon. Custom logic, workflows, and feature design were implemented and refined by the team.
-It used:
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## Tech stack
 
-## Key Features
--Secure login restricted to verified BITS students
--Separate portals for students and administrators
--Anonymous complaint submission system
--AI-based complaint classification and routing
--Automatic filtering of inappropriate content
--Complaint tracking with status updates (In Progress / Resolved)
--Centralized campus events and announcements section
--Hostel selection and notification preferences
+| Layer | Tools |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
+| Backend | Supabase (Postgres, Auth, Storage, Edge Functions) |
+| AI | Gemini, called from a Supabase Edge Function |
+| Built with | Lovable, an AI-assisted development platform, for fast prototyping during the hackathon |
 
-Operations panel for event and announcement management
-## How It Works
+## How it works
 
--Students log in through a verified authentication system.
--Complaints are submitted anonymously through the platform.
--AI classifies complaints and routes them to relevant authorities.
--Administrators review and update complaint status.
--Events and announcements are managed via an operations panel.
--Students receive updates and notifications in a centralized dashboard.
+1. A student signs in with their BITS email and submits a complaint.
+2. The `analyze-complaint` edge function sends the complaint to the AI model, which returns a structured classification.
+3. The complaint is saved in Postgres with that classification and appears on the matching authority's dashboard.
+4. The authority updates its status, and the student sees each update on their dashboard.
 
-## About the Team
+## Project structure
+
+```
+src/
+  pages/          Landing, Auth, NewComplaint, AuthorityDashboard,
+                  OperatorDashboard, Events, AddEvent, Settings
+  components/     Navbar, AIReviewCard, shared UI components
+  lib/            constants, email validation, profanity filter
+  integrations/   Supabase client and generated types
+supabase/
+  migrations/     tables: profiles, complaints, complaint_files,
+                  complaint_updates, events
+  functions/      analyze-complaint (AI classification)
+```
+
+## Running locally
+
+```
+git clone https://github.com/aviezze/BitForBits.git
+cd BitForBits
+npm install
+cp .env.example .env    # then add your Supabase project values
+npm run dev
+```
+
+## Team
+
 - Samanyu Khare
 - Ayush Goyal
 - Sai Bhavya Chinatalapudi
 - Aviral Shukla
 - Avyukta Sharma
 
-## Our Future Vision
-- Hostel-specific announcements (mess timing changes, hostel nites, maintenance alerts, notices)
--	Laundry & maintenance schedules with direct update access for respective teams.
--	Dedicated utility bar with important contacts (warden, chowki, security, medical).
--	Events section with post-event feedback, ratings, and highlights.
--	Club pages featuring upcoming events, core members, and recruitment notices.
--	Lost & found section with hostel/location tagging.
--	“Meet the Devs” section with developer contacts for quick support.
--	Smarter AI routing to automatically forward complaints to the right authority.
--	Quick AI summaries for faster understanding of issues.
+## Future plans
 
-Thank You For Reading :)
+- Hostel-specific announcements (mess timings, hostel nights, maintenance alerts)
+- Laundry and maintenance schedules updated directly by the teams responsible
+- Quick links to important contacts (warden, security, medical)
+- Post-event feedback and ratings, and club pages
+- Lost and found with hostel and location tags
