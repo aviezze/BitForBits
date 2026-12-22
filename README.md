@@ -68,7 +68,7 @@ You need free accounts on [Supabase](https://supabase.com), [Google AI Studio](h
    npx supabase functions deploy analyze-complaint
    npx supabase secrets set GEMINI_API_KEY=<your-gemini-key>
    ```
-   The function uses `gemini-3.8-flash`. To use another Gemini model, also set `GEMINI_MODEL`.
+   The function uses `gemini-3.8-flash` and switches to `gemini-3.5-flash-lite` when that model is busy. To try another model first, also set `GEMINI_MODEL`.
 2. In Supabase, open **Authentication → URL Configuration**. Set the Site URL to your site's address and add `<your-site>/reset-password` to the Redirect URLs. For testing, you can turn off **Confirm email** under **Authentication → Sign In / Providers → Email**.
 3. Copy `.env.example` to `.env` and fill in your project URL and publishable key from **Project Settings → API Keys**.
 4. Run it:
