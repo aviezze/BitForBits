@@ -15,11 +15,18 @@ const json = (body: unknown, status = 200) =>
     status, headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+// An error to show the student with a specific HTTP status.
+class ReplyError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 // Classifies one complaint with Gemini and saves the result on the complaint.
 // Only the student who filed the complaint can ask for it to be classified.
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // Set while this request holds the complaint's AI claim (see below).
+  let giveBackClaim: (() => PromiseLike<unknown>) | undefined;
   try {
     const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY");
     if (!GEMINI_API_KEY) throw new Error("GEMINI_API_KEY is not configured");
@@ -40,12 +47,29 @@ Deno.serve(async (req) => {
     const { complaint_id } = await req.json();
     const { data: complaint } = await admin
       .from("complaints")
-      .select("id, user_id, title, description, category, ai_processed_at")
+      .select("id, user_id, title, description, category, ai_summary")
       .eq("id", complaint_id)
       .maybeSingle();
     if (!complaint || complaint.user_id !== user.id) return json({ error: "Complaint not found" }, 404);
-    // One AI run per complaint, so nobody can use up the Gemini quota.
-    if (complaint.ai_processed_at) return json({ error: "Complaint already classified" }, 409);
+    // One AI result per complaint, so nobody can use up the Gemini quota.
+    if (complaint.ai_summary) return json({ error: "Complaint already classified" }, 409);
+
+    // Claim the complaint before calling Gemini. The update only matches while
+    // no other request holds the claim, so two requests sent at the same
+    // moment can't both get through. A claim older than 5 minutes counts as
+    // abandoned (the function was stopped before it could give it back).
+    const staleBefore = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+    const { data: claimed, error: claimError } = await admin
+      .from("complaints")
+      .update({ ai_processed_at: new Date().toISOString() })
+      .eq("id", complaint.id)
+      .is("ai_summary", null)
+      .or(`ai_processed_at.is.null,ai_processed_at.lt.${staleBefore}`)
+      .select("id");
+    if (claimError) throw new Error(`Could not start the AI review: ${claimError.message}`);
+    if (!claimed?.length) return json({ error: "The AI review for this complaint is already running" }, 409);
+    giveBackClaim = () =>
+      admin.from("complaints").update({ ai_processed_at: null }).eq("id", complaint.id).is("ai_summary", null);
 
     const prompt = `You are a campus complaint analysis system for BITS Pilani university hostels.
 
@@ -109,12 +133,12 @@ Description: ${complaint.description}`;
       if (response.status !== 503) break;
       console.error(`Gemini model ${model} is busy:`, await response.text());
     }
-    if (response.status === 503) return json({ error: "The AI is busy right now. Please try again later." }, 503);
+    if (response.status === 503) throw new ReplyError("The AI is busy right now. Please try again later.", 503);
 
     if (!response.ok) {
       const t = await response.text();
       console.error("Gemini API error:", response.status, t);
-      if (response.status === 429) return json({ error: "Rate limited, please try again later." }, 429);
+      if (response.status === 429) throw new ReplyError("Rate limited, please try again later.", 429);
       throw new Error(`Gemini API returned ${response.status}`);
     }
 
@@ -130,9 +154,13 @@ Description: ${complaint.description}`;
       ai_processed_at: new Date().toISOString(),
     }).eq("id", complaint.id);
     if (saveError) throw new Error(`Could not save AI result: ${saveError.message}`);
+    giveBackClaim = undefined;
 
     return json(result);
   } catch (e) {
+    // Give the claim back after any failure, so the student can try again.
+    await giveBackClaim?.();
+    if (e instanceof ReplyError) return json({ error: e.message }, e.status);
     console.error("analyze-complaint error:", e);
     return json({ error: e instanceof Error ? e.message : "Unknown error" }, 500);
   }
