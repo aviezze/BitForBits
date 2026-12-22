@@ -23,7 +23,10 @@ export default function Events() {
 
   useEffect(() => {
     if (user) {
-      supabase.from("events").select("*").order("event_date", { ascending: true })
+      // Upcoming events only. Starting from midnight keeps today's events listed all day.
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      supabase.from("events").select("*").gte("event_date", startOfToday.toISOString()).order("event_date", { ascending: true })
         .then(({ data }) => { setEvents((data as Event[]) || []); setLoadingData(false); });
     }
   }, [user]);

@@ -7,8 +7,7 @@ import type { TablesUpdate } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { HOSTELS } from "@/lib/constants";
@@ -19,18 +18,12 @@ export default function Settings() {
   const { toast } = useToast();
   const [hostel, setHostel] = useState("");
   const [fullName, setFullName] = useState("");
-  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [eventRemindersEnabled, setEventRemindersEnabled] = useState(true);
-  const [complaintUpdatesEnabled, setComplaintUpdatesEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (profile) {
       setHostel(profile.student_hostel || "");
       setFullName(profile.full_name || "");
-      setNotificationsEnabled(profile.notifications_enabled ?? true);
-      setEventRemindersEnabled(profile.event_reminders_enabled ?? true);
-      setComplaintUpdatesEnabled(profile.complaint_updates_enabled ?? true);
     }
   }, [profile]);
 
@@ -41,9 +34,6 @@ export default function Settings() {
     setSaving(true);
     const updates: TablesUpdate<"profiles"> = {
       full_name: fullName.trim() || null,
-      notifications_enabled: notificationsEnabled,
-      event_reminders_enabled: eventRemindersEnabled,
-      complaint_updates_enabled: complaintUpdatesEnabled,
     };
     if (profile.role === 'student') updates.student_hostel = hostel || null;
 
@@ -78,27 +68,6 @@ export default function Settings() {
                   </Select>
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          <Card className="glass-card">
-            <CardHeader>
-              <CardTitle className="font-display">Notification Settings</CardTitle>
-              <CardDescription>Manage your notification preferences.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div><Label className="text-base">Enable Notifications</Label><p className="text-sm text-muted-foreground">Master toggle for all notifications</p></div>
-                <Switch checked={notificationsEnabled} onCheckedChange={setNotificationsEnabled} />
-              </div>
-              <div className="flex items-center justify-between">
-                <div><Label className="text-base">Event Reminders</Label><p className="text-sm text-muted-foreground">Get notified about upcoming events</p></div>
-                <Switch checked={eventRemindersEnabled} onCheckedChange={setEventRemindersEnabled} />
-              </div>
-              <div className="flex items-center justify-between">
-                <div><Label className="text-base">Complaint Updates</Label><p className="text-sm text-muted-foreground">Get notified when your complaint status changes</p></div>
-                <Switch checked={complaintUpdatesEnabled} onCheckedChange={setComplaintUpdatesEnabled} />
-              </div>
             </CardContent>
           </Card>
 

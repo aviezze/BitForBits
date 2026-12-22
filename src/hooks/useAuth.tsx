@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -10,9 +10,6 @@ interface Profile {
   student_hostel: string | null;
   authority_role: string | null;
   authority_hostel: string | null;
-  notifications_enabled: boolean;
-  event_reminders_enabled: boolean;
-  complaint_updates_enabled: boolean;
 }
 
 interface AuthContextType {
@@ -29,31 +26,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  // Whose profile is loaded (or loading), so token refreshes don't fetch it again.
+  const profileOwner = useRef<string | null>(null);
 
-  const fetchProfile = async (userId: string) => {
-    const { data } = await supabase.from("profiles").select("*").eq("id", userId).single();
-    if (data) setProfile(data as Profile);
-  };
-
+  // loading stays true until the profile has arrived too. Pages decide where
+  // to send the user from their role, so a refresh used to land a warden or
+  // admin on the wrong page while the profile was still on its way.
   useEffect(() => {
+    // Fires once straight away with the saved session, then on every change.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
+      const nextUser = session?.user ?? null;
       setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        setTimeout(() => fetchProfile(session.user.id), 0);
-      } else {
+      setUser(nextUser);
+      if (!nextUser) {
+        profileOwner.current = null;
         setProfile(null);
+        setLoading(false);
+        return;
       }
-      setLoading(false);
-    });
-
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id);
-      }
-      setLoading(false);
+      if (profileOwner.current === nextUser.id) return;
+      profileOwner.current = nextUser.id;
+      setLoading(true);
+      // Supabase calls made inside this callback can deadlock, so fetch after it returns.
+      setTimeout(async () => {
+        const { data } = await supabase.from("profiles").select("*").eq("id", nextUser.id).maybeSingle();
+        if (profileOwner.current !== nextUser.id) return; // signed out or switched meanwhile
+        setProfile((data as Profile | null) ?? null);
+        setLoading(false);
+      }, 0);
     });
 
     return () => subscription.unsubscribe();
