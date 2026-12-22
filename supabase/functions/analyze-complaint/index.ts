@@ -26,7 +26,10 @@ Deno.serve(async (req) => {
 
     // Service-role client: students can't update complaints themselves, so the
     // function checks who is calling and saves the AI result for them.
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    // New projects provide secret keys as JSON; older ones the legacy key.
+    const secretKey = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default
+      ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, secretKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
