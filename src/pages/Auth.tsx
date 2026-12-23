@@ -27,8 +27,14 @@ export default function Auth() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const emailErr = getEmailError(email);
-    if (emailErr) { toast({ title: "Invalid email", description: emailErr, variant: "destructive" }); return; }
+    if (!email.trim()) { toast({ title: "Invalid email", description: "Email is required", variant: "destructive" }); return; }
+    // The sign-up rules apply to new accounts only. Existing accounts can be
+    // older than them (a 6-character password) or outside BITS (the admin's).
+    if (!isLogin && !forgot) {
+      const emailErr = getEmailError(email);
+      if (emailErr) { toast({ title: "Invalid email", description: emailErr, variant: "destructive" }); return; }
+      if (password.length < 8) { toast({ title: "Password too short", description: "Use at least 8 characters.", variant: "destructive" }); return; }
+    }
 
     if (forgot) {
       setLoading(true);
@@ -43,8 +49,6 @@ export default function Auth() {
       }
       return;
     }
-
-    if (password.length < 6) { toast({ title: "Password too short", description: "Minimum 6 characters.", variant: "destructive" }); return; }
 
     setLoading(true);
     if (isLogin) {
