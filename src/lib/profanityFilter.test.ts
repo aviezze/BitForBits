@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { containsOffensiveLanguage, getOffensiveTerms, OFFENSIVE_PATTERNS } from "./profanityFilter";
+import languageRulesSql from "../../supabase/migrations/20261223100000_signup_and_language_rules.sql?raw";
 
 describe("containsOffensiveLanguage", () => {
   it("allows normal complaints", () => {
@@ -32,10 +33,8 @@ describe("getOffensiveTerms", () => {
 });
 
 describe("database copy of the filter", () => {
-  it("uses exactly the same patterns as this file", async () => {
-    const { readFileSync } = await import("node:fs");
-    const sql = readFileSync("supabase/migrations/20261223100000_signup_and_language_rules.sql", "utf8");
-    const inDatabase = [...sql.matchAll(/^\s*'(\\y\(.*\)\\y)',?$/gm)].map(m => m[1]);
+  it("uses exactly the same patterns as this file", () => {
+    const inDatabase = [...languageRulesSql.matchAll(/^\s*'(\\y\(.*\)\\y)',?$/gm)].map(m => m[1]);
     const inBrowser = OFFENSIVE_PATTERNS.map(p => p.source.replace(/\\b/g, "\\y"));
     expect(inDatabase).toEqual(inBrowser);
   });
