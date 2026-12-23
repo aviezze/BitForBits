@@ -54,13 +54,16 @@ supabase/
 
 - Row Level Security is on for every table. Students see only their own complaints, authorities see only their hostel's, and operators see everything.
 - Users can change their name and hostel, but never their own role. Only the operator can make someone a warden.
-- Addresses with a `+` tag (`f2025xxxx+1@...`) can't sign up, because they reach the same inbox and would let one student make several accounts.
+- Addresses with a `+` tag (`f2025xxxx+1@...`) can't sign up, because they reach the same inbox and would let one student make several accounts. Changing an account's email follows the same rules.
 - Only people who can see a complaint can open its attachments. The server accepts files up to 5 MB, and only JPG, PNG, WebP or PDF.
 - When filing a complaint, students fill in only the title, description, category and their own hostel. The status always starts as Pending, and only the AI function can write AI results. It classifies each complaint once, even if two requests arrive at the same moment.
 - Wardens and operators can change a complaint's status, but not what the student wrote. The status and its comment are saved together, so a failed save never leaves half an update.
 - Deleting a complaint deletes its attachments from storage too.
-- Each student can file up to 10 complaints a day, with up to 5 attachments each.
-- Response headers stop other sites from embedding the app in a frame.
+- Each student can file up to 10 complaints a day, with up to 5 attachments each. The limits hold even when many requests arrive at the same moment.
+- The AI function treats complaint text as data, not instructions, and checks Gemini's reply before saving it. A complaint written to trick the model can only change that complaint's own AI fields, within the allowed values.
+- New passwords need at least 8 characters.
+- Helper functions that the access rules use sit outside the API, so nobody can call them directly.
+- Response headers stop other sites from embedding the app in a frame, and a Content-Security-Policy lets the page run only its own scripts and talk only to its own Supabase project.
 
 ## Setting up your own copy
 
@@ -75,7 +78,7 @@ You need free accounts on [Supabase](https://supabase.com), [Google AI Studio](h
    npx supabase secrets set GEMINI_API_KEY=<your-gemini-key>
    ```
    The function uses `gemini-3.8-flash` and switches to `gemini-3.5-flash-lite` when that model is busy. To try another model first, also set `GEMINI_MODEL`.
-2. In Supabase, open **Authentication → URL Configuration**. Set the Site URL to your site's address and add `<your-site>/reset-password` to the Redirect URLs. For testing, you can turn off **Confirm email** under **Authentication → Sign In / Providers → Email**.
+2. In Supabase, open **Authentication → URL Configuration**. Set the Site URL to your site's address and add `<your-site>/reset-password` to the Redirect URLs. For testing, you can turn off **Confirm email** under **Authentication → Sign In / Providers → Email**, but leave it on for a live site. In the same Email settings, set **Minimum password length** to 8 to match the app.
 3. Copy `.env.example` to `.env` and fill in your project URL and publishable key from **Project Settings → API Keys**.
 4. Run it:
    ```
@@ -85,9 +88,20 @@ You need free accounts on [Supabase](https://supabase.com), [Google AI Studio](h
    npm run test:db        # access rules, on Postgres running in Node
    npm run test:function  # the AI function, with Gemini and Supabase faked
    ```
-5. To host it, import the repo on Vercel and add the three `VITE_` variables from `.env`. `vercel.json` makes page links like `/reset-password` work.
+5. To host it, import the repo on Vercel and add the three `VITE_` variables from `.env`. `vercel.json` makes page links like `/reset-password` work. It also sets the Content-Security-Policy, which names this project's Supabase address, so replace `bdysninjxkicpydkvvmc.supabase.co` there with yours.
 
-**Roles:** `aarceus048@gmail.com` signs up as the operator and `f20251225@pilani.bits-pilani.ac.in` as the Vishwakarma warden (see `handle_new_user` in the migrations). Everyone else is a student. The operator makes other people wardens from the Wardens tab on their dashboard, once those people have signed up. To make someone else an operator, edit their row in the `profiles` table in the Supabase dashboard.
+**Roles:** everyone who signs up is a student. To make someone the operator (admin):
+
+1. A BITS address can sign up normally. For any other address, first allow it in the Supabase SQL editor (in lowercase), then create the account under **Authentication → Users → Add user**:
+   ```sql
+   insert into private.allowed_emails values ('their-address@example.com');
+   ```
+2. Once they've signed in, make them the operator:
+   ```sql
+   update public.profiles set role = 'operator' where email = 'their-address@example.com';
+   ```
+
+The operator makes other people wardens from the Wardens tab on their dashboard, once those people have signed up.
 
 ## Team
 
