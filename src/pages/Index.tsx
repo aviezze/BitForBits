@@ -66,7 +66,7 @@ export default function Dashboard() {
       ...c,
       ai_summary: data.ai_summary,
       assigned_department: data.assigned_department,
-      ai_classification_confidence: Math.round(data.confidence),
+      ai_classification_confidence: data.confidence,
     } : c));
   };
 
