@@ -7,10 +7,6 @@ describe("isValidEmail", () => {
     expect(isValidEmail("F20240001@PILANI.BITS-PILANI.AC.IN")).toBe(true);
   });
 
-  it("accepts the operator account", () => {
-    expect(isValidEmail("aarceus048@gmail.com")).toBe(true);
-  });
-
   it("rejects other domains, campuses and look-alikes", () => {
     expect(isValidEmail("someone@gmail.com")).toBe(false);
     expect(isValidEmail("f20240001@hyderabad.bits-pilani.ac.in")).toBe(false);

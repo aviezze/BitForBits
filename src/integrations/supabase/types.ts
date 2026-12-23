@@ -232,7 +232,6 @@ export type Database = {
         Returns: Database["public"]["Tables"]["complaint_updates"]["Row"]
       }
       contains_offensive_language: { Args: { t: string }; Returns: boolean }
-      get_user_role: { Args: { uid: string }; Returns: string }
       list_wardens: {
         Args: Record<PropertyKey, never>
         Returns: { authority_hostel: string; email: string; full_name: string | null }[]

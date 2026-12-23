@@ -1,4 +1,4 @@
-project_id = "kwaqghjyqtcgjorrzbgz"
+project_id = "bitforbits"
 
 [functions.analyze-complaint]
 # The function checks the caller's sign-in itself. Supabase's own check

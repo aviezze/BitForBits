@@ -16,7 +16,7 @@ RETURNS TRIGGER AS $$
 BEGIN
   IF NEW.email IS NULL
      OR (lower(NEW.email) NOT LIKE '%@pilani.bits-pilani.ac.in'
-         AND lower(NEW.email) <> 'aarceus048@gmail.com') THEN
+         AND lower(NEW.email) <> 'admin@example.com') THEN
     RAISE EXCEPTION 'Sign-up is limited to BITS Pilani email addresses';
   END IF;
 
@@ -25,8 +25,8 @@ BEGIN
     NEW.id,
     NEW.email,
     CASE
-      WHEN NEW.email = 'aarceus048@gmail.com' THEN 'operator'
-      WHEN NEW.email = 'f20251225@pilani.bits-pilani.ac.in' THEN 'authority'
+      WHEN NEW.email = 'admin@example.com' THEN 'operator'
+      WHEN NEW.email = 'warden@example.com' THEN 'authority'
       ELSE 'student'
     END
   );

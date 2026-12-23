@@ -19,7 +19,8 @@ await db.exec(`
 
   CREATE SCHEMA auth;
   GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
-  CREATE TABLE auth.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text);
+  CREATE TABLE auth.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text,
+    email_change text DEFAULT '', last_sign_in_at timestamptz, deleted_at timestamptz);
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
     $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
@@ -81,19 +82,23 @@ async function signUp(email) {
   } catch (e) { return { error: e.message }; }
 }
 
-// --- Sign-up rules
+// --- Sign-up rules. An admin outside BITS is let in through a private list,
+// filled in from the SQL editor, so no real address is written in the code.
+await db.query("INSERT INTO private.allowed_emails VALUES ('admin@example.com')");
 const outsider = await signUp("someone@gmail.com");
 check("non-BITS email cannot sign up", !!outsider.error, outsider.error);
 const a = (await signUp("f20240001@pilani.bits-pilani.ac.in")).id;
 const b = (await signUp("f20240002@pilani.bits-pilani.ac.in")).id;
-const op = (await signUp("aarceus048@gmail.com")).id;
-const au = (await signUp("f20251225@pilani.bits-pilani.ac.in")).id;
-check("BITS emails and operator can sign up", !!(a && b && op && au));
-const roles = (await db.query("SELECT email, role, authority_hostel FROM public.profiles ORDER BY email")).rows;
-check("roles assigned on sign-up",
-  roles.find(r => r.email.startsWith("aarceus"))?.role === "operator" &&
-  roles.find(r => r.email.startsWith("f20251225"))?.authority_hostel === "Vishwakarma" &&
-  roles.find(r => r.email.startsWith("f20240001"))?.role === "student");
+const op = (await signUp("Admin@Example.com")).id;
+const au = (await signUp("f20240008@pilani.bits-pilani.ac.in")).id;
+check("BITS emails and the listed address can sign up", !!(a && b && op && au));
+const roles = (await db.query("SELECT email, role FROM public.profiles ORDER BY email")).rows;
+check("everyone starts as a student, even a listed address", roles.every(r => r.role === "student"), JSON.stringify(roles));
+// The project owner makes the admin from the SQL editor, once they've signed in.
+await db.query("UPDATE public.profiles SET role = 'operator' WHERE id = $1", [op]);
+// The admin picks the Vishwakarma warden, as on the admin page.
+const r0 = await as(op, "SELECT public.set_warden('f20240008@pilani.bits-pilani.ac.in', 'Vishwakarma')");
+check("admin can make the Vishwakarma warden", !r0.error, r0.error);
 
 // --- Upload limits on the bucket itself
 const bucket = (await db.query("SELECT public, file_size_limit, allowed_mime_types FROM storage.buckets WHERE id = 'complaint-files'")).rows[0];
@@ -179,13 +184,86 @@ for (const [who, uid] of [["warden", au], ["operator", op]]) {
 r = await as(op, "INSERT INTO public.complaint_updates (complaint_id, authority_id, comment, new_status) VALUES ($1,$2,'As warden','resolved')", [cid, au]);
 check("operator cannot post an update under someone else's name", !!r.error, r.error);
 
-// --- Role lookup only answers about yourself
-r = await asRole("anon", "SELECT public.get_user_role($1) AS role", [op]);
-check("signed-out visitor cannot look up roles", !!r.error || r.rows?.[0]?.role == null, r.error ?? JSON.stringify(r.rows));
-r = await as(a, "SELECT public.get_user_role($1) AS role", [op]);
-check("student cannot look up someone else's role", !r.error && r.rows?.[0]?.role == null, r.error ?? JSON.stringify(r.rows));
-r = await as(a, "SELECT public.get_user_role($1) AS role", [a]);
-check("student can still look up their own role", r.rows?.[0]?.role === "student", r.error);
+// --- Role lookup: rules use it, but nobody can call it, and it only ever
+// answers about the signed-in user
+r = await asRole("anon", "SELECT private.get_user_role($1) AS role", [op]);
+check("signed-out visitor cannot call the role helper", !!r.error, r.error ?? JSON.stringify(r.rows));
+r = await as(a, "SELECT private.get_user_role($1) AS role", [a]);
+check("signed-in users cannot call the role helper either", /permission denied/.test(r.error ?? ""), r.error ?? JSON.stringify(r.rows));
+const lookup = async (caller, target) => {
+  await db.exec("BEGIN");
+  await db.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [caller]);
+  const res = (await db.query("SELECT private.get_user_role($1) AS role", [target])).rows[0].role;
+  await db.exec("COMMIT");
+  return res;
+};
+check("role helper answers about the caller only", (await lookup(a, op)) == null && (await lookup(a, a)) === "student");
+r = await db.query(`SELECT count(*)::int AS n FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+                    AND proname IN ('get_user_role', 'own_complaint_file_count', 'own_complaint_upload_count')`);
+check("rule helpers are outside the API's public schema", r.rows[0].n === 0, JSON.stringify(r.rows));
+r = await db.query(`SELECT has_function_privilege('anon', 'public.handle_new_user()', 'execute') AS anon_can,
+                           has_function_privilege('authenticated', 'public.handle_new_user()', 'execute') AS user_can`);
+check("nobody can call the sign-up trigger function directly", !r.rows[0].anon_can && !r.rows[0].user_can, JSON.stringify(r.rows));
+r = await as(a, "SELECT * FROM private.allowed_emails");
+check("student cannot read the allowed-address list", !!r.error, r.error);
+r = await as(a, "INSERT INTO private.allowed_emails VALUES ('someone@gmail.com')");
+check("student cannot add to the allowed-address list", !!r.error, r.error);
+r = await asRole("anon", "SELECT * FROM private.allowed_emails");
+check("signed-out visitor cannot read the allowed-address list", !!r.error, r.error);
+
+// --- Changing an account's email follows the sign-up rules
+const mover = (await signUp("f20240012@pilani.bits-pilani.ac.in")).id;
+const tryUpdate = async (sql) => {
+  try { await db.query(sql, [mover]); return {}; } catch (e) { return { error: e.message }; }
+};
+r = await tryUpdate("UPDATE auth.users SET email_change = 'me@gmail.com' WHERE id = $1");
+check("email can't be changed to an address outside BITS", /limited to BITS/.test(r.error ?? ""), r.error);
+r = await tryUpdate("UPDATE auth.users SET email_change = 'f20240012+2@pilani.bits-pilani.ac.in' WHERE id = $1");
+check("email can't be changed to a + address", /\+ tag/.test(r.error ?? ""), r.error);
+r = await tryUpdate("UPDATE auth.users SET email = email, email_change = '', last_sign_in_at = now() WHERE id = $1");
+check("ordinary updates that rewrite the email column still work", !r.error, r.error);
+r = await tryUpdate("UPDATE auth.users SET email = 'f20240013@pilani.bits-pilani.ac.in', email_change = '' WHERE id = $1");
+const moved = (await db.query("SELECT email FROM public.profiles WHERE id = $1", [mover])).rows[0].email;
+check("a confirmed change to another BITS address goes through and updates the profile",
+  !r.error && moved === "f20240013@pilani.bits-pilani.ac.in", r.error || moved);
+// An account from before today's rules, added without the sign-up trigger.
+await db.exec("SET session_replication_role = replica");
+const legacy = (await db.query("INSERT INTO auth.users (email) VALUES ('Old.Account@Gmail.com') RETURNING id")).rows[0].id;
+await db.exec("RESET session_replication_role");
+await db.query("INSERT INTO public.profiles (id, email, role) VALUES ($1, 'Old.Account@Gmail.com', 'student')", [legacy]);
+r = await (async () => { try { await db.query("UPDATE auth.users SET email = 'old.account@gmail.com' WHERE id = $1", [legacy]); return {}; } catch (e) { return { error: e.message }; } })();
+check("a change of letter case on an older account isn't blocked", !r.error, r.error);
+r = await (async () => { try { await db.query("UPDATE auth.users SET email = 'x1f2e@deleted.invalid', email_change = 'x9a3b', deleted_at = now() WHERE id = $1", [legacy]); return {}; } catch (e) { return { error: e.message }; } })();
+check("soft-deleting a user (which scrambles both addresses) still works", !r.error, r.error);
+
+// --- Uploads are limited however they arrive. Supabase Storage saves the real
+// row without the access rules (and signed upload URLs skip them), so this
+// runs as the database owner, like Storage does.
+r = await as(a, "INSERT INTO public.complaints (user_id, title, description, category, student_hostel, assigned_hostel) VALUES ($1,'Window','Window latch broken','Carpentry','Vishwakarma','Vishwakarma') RETURNING id", [a]);
+const cidU = r.rows?.[0]?.id;
+let stored = 0;
+for (let i = 1; i <= 6; i++) {
+  try { await db.query("INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('complaint-files', $1, $2, $3)", [`${cidU}/${i}-w.png`, a, a]); stored++; }
+  catch { /* refused */ }
+}
+check("only 5 files reach a complaint's folder, even when the upload skips the rules", stored === 5, `${stored} stored`);
+let overwrite = {};
+try { await db.query("INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('complaint-files', $1, $2, $3)", [`${cidU}/1-w.png`, a, a]); }
+catch (e) { overwrite = { error: e.message }; }
+check("re-uploading a file that's already there isn't counted as a sixth", !overwrite.error, overwrite.error);
+let renamed = {};
+try { await db.query("UPDATE storage.objects SET name = $1 WHERE name = $2", [`${cidU}/1-renamed.png`, `${cidU}/1-w.png`]); }
+catch (e) { renamed = { error: e.message }; }
+check("renaming a file inside its folder still works", !renamed.error, renamed.error);
+await db.query("INSERT INTO storage.objects (bucket_id, name, owner, owner_id) VALUES ('complaint-files', $1, $2, $3)", [`${cid}/elsewhere.png`, a, a]);
+let movedIn = {};
+try { await db.query("UPDATE storage.objects SET name = $1 WHERE name = $2", [`${cidU}/moved-in.png`, `${cid}/elsewhere.png`]); }
+catch (e) { movedIn = { error: e.message }; }
+check("moving a file into a full folder is refused", /up to 5/.test(movedIn.error ?? ""), movedIn.error);
+await db.query("DELETE FROM storage.objects WHERE name = $1", [`${cid}/elsewhere.png`]);
+// Tidy up so later checks see the same complaints as before.
+await db.query("DELETE FROM storage.objects WHERE name LIKE $1", [`${cidU}/%`]);
+await db.query("DELETE FROM public.complaints WHERE id = $1", [cidU]);
 
 // --- Events still work as the app expects
 r = await as(au, "INSERT INTO public.events (title, description, location, event_date, created_by) VALUES ('Talk','d','LTC', now(), $1) RETURNING id", [au]);
@@ -321,7 +399,7 @@ r = await as(op, "SELECT public.set_warden('f20240002@pilani.bits-pilani.ac.in',
 check("unknown hostel is refused", /hostel/.test(r.error ?? ""), r.error);
 r = await as(op, "SELECT public.set_warden('nobody@pilani.bits-pilani.ac.in', 'Budh')");
 check("account that has not signed up is refused", /sign up/.test(r.error ?? ""), r.error);
-r = await as(op, "SELECT public.set_warden('aarceus048@gmail.com', 'Budh')");
+r = await as(op, "SELECT public.set_warden('admin@example.com', 'Budh')");
 check("operator account cannot be turned into a warden", /admin/.test(r.error ?? ""), r.error);
 r = await as(op, "SELECT public.set_warden('F20240002@pilani.bits-pilani.ac.in', 'Budh')");
 let w = (await db.query("SELECT role, authority_role, authority_hostel FROM public.profiles WHERE id=$1", [b])).rows[0];
@@ -329,7 +407,7 @@ check("operator can make a student the Budh warden", !r.error && w.role === "aut
 r = await as(op, "SELECT public.remove_warden('f20240002@pilani.bits-pilani.ac.in')");
 w = (await db.query("SELECT role, authority_role, authority_hostel FROM public.profiles WHERE id=$1", [b])).rows[0];
 check("operator can remove a warden", !r.error && w.role === "student" && w.authority_hostel === null, r.error || JSON.stringify(w));
-r = await as(a, "SELECT public.remove_warden('f20251225@pilani.bits-pilani.ac.in')");
+r = await as(a, "SELECT public.remove_warden('f20240008@pilani.bits-pilani.ac.in')");
 check("student cannot remove a warden", /admin/.test(r.error ?? ""), r.error);
 r = await as(op, "SELECT * FROM public.list_wardens()");
 check("operator can list wardens", !r.error && r.rows.some(x => x.authority_hostel === "Vishwakarma"), r.error || JSON.stringify(r.rows));

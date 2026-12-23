@@ -154,8 +154,8 @@ BEGIN
     NEW.id,
     NEW.email,
     CASE 
-      WHEN NEW.email = 'aarceus048@gmail.com' THEN 'operator'
-      WHEN NEW.email = 'f20251225@pilani.bits-pilani.ac.in' THEN 'authority'
+      WHEN NEW.email = 'admin@example.com' THEN 'operator'
+      WHEN NEW.email = 'warden@example.com' THEN 'authority'
       ELSE 'student'
     END
   );
@@ -169,7 +169,7 @@ CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXEC
 CREATE OR REPLACE FUNCTION public.set_authority_defaults()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF NEW.role = 'authority' AND NEW.email = 'f20251225@pilani.bits-pilani.ac.in' THEN
+  IF NEW.role = 'authority' AND NEW.email = 'warden@example.com' THEN
     NEW.authority_role := 'Warden';
     NEW.authority_hostel := 'Vishwakarma';
   END IF;
